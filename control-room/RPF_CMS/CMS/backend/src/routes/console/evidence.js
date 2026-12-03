@@ -2,13 +2,14 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const { pool } = require('../../db');
 const config = require('../../config');
-const { zoneScope, canSeeZone } = require('../../middleware/auth');
+const { zoneScope, canSeeZone, requireAdmin } = require('../../middleware/auth');
+const protection = require('../../services/evidenceProtection');
 const ev = require('../../services/evidenceService');
 const { absPath, exists, mimeFor } = require('../../services/fsutil');
 const { serveFile } = require('../../services/mediaServe');
 const { audit } = require('../../services/audit');
 const { parseId, parseLimit, parseOffset, requireText, where, rangeFilter, trainFilter, mnvrFilter, searchFilter } = require('../../services/util');
-const { badRequest, notFound, unauthorized, wrap } = require('../../errors');
+const { badRequest, notFound, unauthorized, forbidden, conflict, wrap } = require('../../errors');
 const fs = require('fs');
 
 const router = express.Router();
@@ -140,6 +141,11 @@ router.get('/evidence', wrap(async (req, res) => {
   res.json({ rows: rows.rows.map((r) => ({ ...r, checksum_check: ev.checksumCheck(r) })), total: total.rows[0].n, archive_bytes: total.rows[0].bytes, trains, mnvrs, stats });
 }));
 
+/** Evidence protection overview: how many flags are intact / repaired / tampered / missing, the chain of custody, the last audit. */
+router.get('/evidence-integrity', wrap(async (req, res) => { res.json(await protection.summary(req.user)); }));
+/** Run the integrity audit now (administrators). */
+router.post('/evidence-integrity/run', requireAdmin, wrap(async (req, res) => { res.json(await protection.runAudit({ user: req.user, reason: 'manual run' })); }));
+
 async function loadFlag(user, id) {
   const { rows } = await pool.query(`${ev.FLAG_SELECT} WHERE e.id = $1`, [id]);
   if (!rows.length || !canSeeZone(user, rows[0].zone_id)) throw notFound('flag not found');
@@ -149,7 +155,8 @@ router.get('/evidence/:id', wrap(async (req, res) => {
   const f = await loadFlag(req.user, parseId(req.params.id));
   const { rows: log } = await pool.query(`SELECT a.occurred_at, a.action, a.details, u.username AS actor FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
      WHERE (a.entity = 'evidence_flag' AND a.entity_id = $1) OR (a.entity = 'delivered_footage' AND a.entity_id = $2) ORDER BY a.id`, [f.id, f.footage_id]);
-  res.json({ flag: { ...f, checksum_check: ev.checksumCheck(f) }, custody: log });
+  const chain = await protection.history(f.id);
+  res.json({ flag: { ...f, checksum_check: ev.checksumCheck(f) }, custody: log, chain });
 }));
 router.post('/evidence/:id/link', wrap(async (req, res) => {
   const f = await loadFlag(req.user, parseId(req.params.id));
@@ -159,8 +166,16 @@ router.post('/evidence/:id/link', wrap(async (req, res) => {
   const purpose = req.body && req.body.purpose === 'download' ? 'download' : 'view';
   const t = jwt.sign({ k: 'evidence', id: f.id, u: req.user.id, d: purpose === 'download' }, config.jwtSecret, { expiresIn: `${config.footageLinkMinutes}m`, issuer: 'cms-media' });
   await audit(null, { user: req.user, action: `console.evidence.${purpose}`, entity: 'evidence_flag', entityId: f.id, zoneId: f.zone_id, details: { sha256: f.archive_sha256, ...(heldBy ? { held_by: heldBy.name } : {}) } });
+  await protection.custody(null, { flagId: f.id, footageId: f.footage_id, action: purpose === 'download' ? 'download_granted' : 'view_granted', user: req.user, detail: { sha256: f.archive_sha256, ...(heldBy ? { held_by: heldBy.name } : {}) } });
   const frag = purpose !== 'download' && f.copy_kind === 'whole' && f.section_start_s != null ? `#t=${f.section_start_s},${f.section_end_s}` : ''; // plays just the flagged section of the whole-file copy
   res.json({ url: `/media/evidence/${f.id}?t=${t}${frag}`, held_by: heldBy ? heldBy.name : null });
+}));
+// Evidence cannot be deleted - not through the API, not through the database (trigger). The attempt is recorded in the chain of custody.
+router.delete('/evidence/:id', wrap(async (req, res) => {
+  const f = await loadFlag(req.user, parseId(req.params.id));
+  await protection.custody(null, { flagId: f.id, footageId: f.footage_id, action: 'delete_blocked', user: req.user, detail: { ip: req.ip } });
+  await audit(null, { user: req.user, action: 'evidence.delete_blocked', entity: 'evidence_flag', entityId: f.id, zoneId: f.zone_id });
+  throw forbidden('evidence cannot be deleted. A flag can be released (the recording and its history are kept), and a timed retention ends by itself.');
 }));
 router.post('/evidence/:id/retry-archive', wrap(async (req, res) => { await ev.retryArchive(req.user, parseId(req.params.id)); res.json({ ok: true }); }));
 router.post('/evidence/:id/release', wrap(async (req, res) => { await ev.release(req.user, parseId(req.params.id), req.body && req.body.note); res.json({ ok: true }); }));
@@ -191,6 +206,17 @@ media.get('/:kind/:id', wrap(async (req, res) => {
     rel = rows[0].archive_path; sha = rows[0].archive_sha256; name = `evidence-${id}.mp4`; holder = rows[0].footage_id;
   }
   const file = absPath(rel);
+  if (p.k === 'evidence' && exists(file)) {
+    // never hand out a copy that no longer matches: a download is hashed in full, a view is checked by size (the audit job hashes it)
+    const bad = (await pool.query(`SELECT e.archive_size_bytes AS sz, e.copy_kind, f.sha256 AS fsha FROM evidence_flag e JOIN delivered_footage f ON f.id = e.footage_id WHERE e.id = $1`, [id])).rows[0];
+    let ok = !bad || !bad.sz || fs.statSync(file).size === Number(bad.sz);
+    if (ok && p.d) ok = (await require('../../services/fsutil').sha256File(file)) === sha;
+    if (!ok) {
+      const r = await protection.auditFlag(id, { reason: 'checked before download', heal: true }).catch(() => null);
+      if (!r || r.status !== 'repaired') throw conflict('this copy failed its integrity check, so it is not served. It is kept in quarantine as proof; the CMS administrator has been told.');
+      if (p.d) throw conflict('this copy had been altered and was just rebuilt from a good copy - request the link again');
+    }
+  }
   if (!exists(file)) {
     // not on this CMS's disk: it is on another CMS of the cluster - stream it from there, byte for byte
     const me = await cluster.self();

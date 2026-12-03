@@ -43,6 +43,12 @@ const JOBS = [
     label: "Retention: 30-day FIFO on raw segments, expire timed flags",
   },
   {
+    name: "evidence_integrity",
+    every: require("../config").evidence.auditEveryMin * 60,
+    fn: async () => (await require("./evidenceProtection").runAudit({})).text,
+    label: "Evidence: re-check every evidence copy against its seal, repair or quarantine what changed, check the chain of custody",
+  },
+  {
     name: "retention_reminders",
     every: 3600,
     fn: async () => `${await require("./retentionService").remindExpiring()} expiry reminder(s) sent`,

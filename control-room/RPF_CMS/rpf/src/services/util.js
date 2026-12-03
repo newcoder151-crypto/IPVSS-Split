@@ -56,7 +56,7 @@ function mnvrSql(where, params, text, c) {
   if (!t) return;
   params.push(`%${t.replace(/[%_\\]/g, '')}%`);
   const like = params.length;
-  const parts = [`${c.uid} ILIKE $${like}`, `${c.name} ILIKE $${like}`];
+  const parts = [`${c.uid} ILIKE $${like}`, `${c.name} ILIKE $${like}`, `${c.uid.replace(/mnvr_uid$/, 'id')} IN (SELECT nvr_id FROM nvr_uid_alias WHERE old_uid ILIKE $${like})`];
   const m = /^m?[\s-]*0*(\d{1,9})$/i.exec(t);
   if (m) { params.push(Number(m[1])); parts.push(`${c.no} = $${params.length}`); }
   where.push('(' + parts.join(' OR ') + ')');

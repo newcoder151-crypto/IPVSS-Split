@@ -171,6 +171,14 @@ router.post(
       if (e.code === "23505") u = await attempt();
       else throw e;
     } // two enrolments of one unit at once
+    if (u.how === "new" || u.how === "claimed") {
+      // a unit this CMS has not seen before may already have an id on another CMS: ask them now, so the unit is told the one id it will keep
+      try {
+        await require("../services/directory").refresh();
+        const cur = await pool.query("SELECT mnvr_uid FROM nvr_unit WHERE id = $1", [u.id]);
+        if (cur.rows[0]) u.mnvr_uid = cur.rows[0].mnvr_uid;
+      } catch (_) { /* the periodic reconcile settles it within seconds */ }
+    }
     await applyIdentity(u.id, b);
     await pool.query(
       `UPDATE nvr_unit SET last_seen = now(), health = COALESCE(health, '{}'::jsonb) || jsonb_build_object('ip', $2::text) WHERE id = $1`,

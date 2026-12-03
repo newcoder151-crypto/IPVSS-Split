@@ -37,6 +37,14 @@ const config = {
   alertPollSeconds: int('ALERT_POLL_SECONDS', 5),
   // Local evidence store of this post/RPF server: copies the officer chose to keep locally.
   localEvidenceDir: path.resolve(process.env.LOCAL_EVIDENCE_DIR || path.join(__dirname, '..', 'local-evidence')),
+  // Evidence protection (services/evidenceProtection.js). The seal key is the same one the CMS uses (start.sh generates it into .env).
+  evidence: {
+    sealKey: process.env.EVIDENCE_SEAL_KEY || '',
+    lockFiles: !['off', 'no', '0', 'false'].includes(String(process.env.EVIDENCE_LOCK_FILES || '').toLowerCase()),
+    immutable: ['1', 'true', 'yes', 'on'].includes(String(process.env.EVIDENCE_IMMUTABLE || '').toLowerCase()),
+    auditEveryMin: int('EVIDENCE_AUDIT_MINUTES', 30),
+    auditBudgetMb: int('EVIDENCE_AUDIT_BUDGET_MB', 4096),
+  },
   ffmpeg: process.env.FFMPEG_PATH || 'ffmpeg',
   portAuto: process.env.PORT_AUTO === '1',   // off unless asked for: the port is fixed (config/control-room.conf), the server never wanders to port+1
 };

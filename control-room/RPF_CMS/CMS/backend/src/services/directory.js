@@ -16,7 +16,8 @@
 const dgram = require('dgram');
 const os = require('os');
 const crypto = require('crypto');
-const { pool } = require('../db');
+const { pool, withTransaction } = require('../db');
+const { audit } = require('./audit');
 const config = require('../config');
 
 const ALIVE_S = 30;            // answered over HTTP within this long = online
@@ -79,17 +80,20 @@ function requireKey(req, res, next) {
 // ------------------------------------------------------------------------------------------------------------------
 // what I tell the others
 // ------------------------------------------------------------------------------------------------------------------
+/** A stable, non-reversible tag of a unit's certificate fingerprint: lets the CMS recognise the same M-NVR without telling each other the fingerprint. */
+const fpTag = (fp) => (fp && !String(fp).startsWith('pending-') ? crypto.createHash('sha256').update(String(fp)).digest('hex').slice(0, 24) : null);
+
 async function trainsSummary() {
   try {
     const { rows } = await pool.query(
-      `SELECT n.train_no, n.mnvr_uid, COALESCE(n.unit_no, n.id) AS unit_no, n.name, (n.last_seen > now() - interval '2 minutes') AS online,
+      `SELECT n.train_no, n.mnvr_uid, n.mnvr_uid_origin_at, n.cert_fingerprint, COALESCE(n.unit_no, n.id) AS unit_no, n.name, (n.last_seen > now() - interval '2 minutes') AS online,
               (SELECT COUNT(*) FROM camera c WHERE c.nvr_id = n.id AND c.active)::int AS cameras
          FROM nvr_unit n WHERE n.status <> 'removed' ORDER BY n.train_no NULLS LAST, 3 LIMIT 400`);
     const by = new Map();
     for (const r of rows) {
       const k = (r.train_no || '').trim() || '-';
       if (!by.has(k)) by.set(k, { train_no: k === '-' ? null : k, units: [] });
-      by.get(k).units.push({ mnvr_uid: r.mnvr_uid, unit_no: r.unit_no, name: r.name, online: r.online, cameras: r.cameras });
+      by.get(k).units.push({ mnvr_uid: r.mnvr_uid, unit_no: r.unit_no, name: r.name, online: r.online, cameras: r.cameras, fp: fpTag(r.cert_fingerprint), origin: r.mnvr_uid_origin_at });
     }
     return [...by.values()];
   } catch (_) { return []; }
@@ -199,6 +203,41 @@ async function checkPeer(row) {
   return ok;
 }
 
+/**
+ * ONE id per physical M-NVR. The other CMS tell us (in their hello) which units they hold: a tag of the certificate fingerprint, the id they
+ * gave it and when that id was first created. A unit we hold under ANOTHER id is settled by the same rule on every CMS: the id created first wins
+ * (the id itself breaks a tie). If the winner is not ours we adopt it; the id we give up stays in nvr_uid_alias, so the old id still finds the unit.
+ */
+async function reconcileUids() {
+  const local = (await pool.query(`SELECT id, mnvr_uid, mnvr_uid_origin_at, cert_fingerprint FROM nvr_unit WHERE cert_fingerprint NOT LIKE 'pending-%'`)).rows;
+  if (!local.length) return 0;
+  const byTag = new Map(local.map((r) => [fpTag(r.cert_fingerprint), r]));
+  const peers = (await pool.query(`SELECT cms_uid, name, trains FROM cms_directory WHERE reachable AND forgotten_at IS NULL ORDER BY cms_uid`)).rows;
+  let adopted = 0;
+  for (const p of peers) {
+    for (const t of p.trains || []) {
+      for (const u of t.units || []) {
+        const mine = u.fp && byTag.get(u.fp);
+        if (!mine || !u.mnvr_uid || u.mnvr_uid === mine.mnvr_uid || !/^M-[0-9A-F]{6}-\d+$/.test(u.mnvr_uid)) continue;
+        const theirs = new Date(u.origin).getTime(); const ours = new Date(mine.mnvr_uid_origin_at).getTime();
+        if (!Number.isFinite(theirs)) continue;
+        if (!(theirs < ours || (theirs === ours && u.mnvr_uid < mine.mnvr_uid))) continue; // ours is older (or wins the tie): the others adopt it
+        try {
+          await withTransaction(async (c) => {
+            await c.query(`SELECT set_config('cms.adopt_mnvr_uid', 'on', true)`);
+            const up = await c.query(`UPDATE nvr_unit SET mnvr_uid = $2, mnvr_uid_origin_at = $3 WHERE id = $1 AND mnvr_uid = $4`, [mine.id, u.mnvr_uid, new Date(theirs).toISOString(), mine.mnvr_uid]);
+            if (!up.rowCount) return;
+            await audit(c, { user: null, action: 'nvr.uid_adopted', entity: 'nvr_unit', entityId: mine.id, details: { from: mine.mnvr_uid, to: u.mnvr_uid, learned_from: p.cms_uid } });
+            await c.query(`INSERT INTO cluster_event (kind, node_no, message) VALUES ('adopt', NULL, $1)`, [`M-NVR ${u.name || mine.id}: one id across the CMS - ${mine.mnvr_uid} replaced by ${u.mnvr_uid} (first created on ${p.name || p.cms_uid})`]);
+          });
+          mine.mnvr_uid = u.mnvr_uid; mine.mnvr_uid_origin_at = new Date(theirs); adopted++;
+        } catch (e) { console.warn(`directory: could not adopt ${u.mnvr_uid}: ${e.message}`); }
+      }
+    }
+  }
+  return adopted;
+}
+
 /** One round: ask every CMS of the directory, then every address of CMS_SEED_URLS that is not in it yet. */
 async function refresh() {
   if (!D.enabled) return 'automatic discovery is off';
@@ -213,7 +252,8 @@ async function refresh() {
       await note({ cms_uid: r.j.cms_uid, cms_uuid: r.j.cms_uuid, name: r.j.name, location: r.j.location, version: r.j.version, url: url.replace(/\/+$/, '') }, { source: 'config', heard: true });
     } catch (_) { /* not up yet: tried again next round */ }
   }
-  return `${rows.length} other CMS known, ${up} answering`;
+  const adopted = await reconcileUids().catch((e) => { console.warn('directory: reconcile:', e.message); return 0; });
+  return `${rows.length} other CMS known, ${up} answering${adopted ? `, ${adopted} M-NVR id(s) unified` : ''}`;
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -289,4 +329,4 @@ async function rename({ name, location }) {
   return me.cms_uid;
 }
 
-module.exports = { identity, hello, requireKey, start, stop, refresh, overview, forget, rename, note, ownUrl };
+module.exports = { identity, hello, requireKey, start, stop, refresh, reconcileUids, overview, forget, rename, note, ownUrl };

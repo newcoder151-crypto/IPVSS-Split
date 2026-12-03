@@ -347,3 +347,7 @@ ol.steps { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; 
 .fsel .sbox .fsearch { flex: 1 1 auto; }
 .filterbar > .sbox, .searchbar > .sbox { flex: 1 1 260px; }
 .filterbar > .sbox .fsearch, .searchbar > .sbox .fsearch { flex: 1 1 auto; width: 100%; }
+
+/* evidence protection: failed events stand out in the chain of custody */
+.item.bad > b { color: var(--red); }
+.muted.small { font-size: 12px; }

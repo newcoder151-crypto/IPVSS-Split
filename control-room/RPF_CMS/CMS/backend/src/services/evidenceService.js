@@ -8,12 +8,13 @@ const { absPath, exists, sha256File, ensureDir } = require('./fsutil');
 const { cutClip } = require('./footageService');
 const { canSeeZone } = require('../middleware/auth');
 const checksumCheck = require('./checksumCheck');
+const protection = require('./evidenceProtection');
 
 const FLAG_SELECT = `
   SELECT e.id, e.footage_id, e.incident_id, e.retention, e.retain_from, e.retain_to, e.justification, e.status, e.flagged_at,
          e.section_start_s, e.section_end_s, e.section_from, e.section_to, e.copy_kind,
          e.archive_status, e.archive_path, e.archive_sha256, e.archive_size_bytes, e.archived_at, e.archive_error,
-         e.released_at, e.release_note,
+         e.released_at, e.release_note, e.integrity_status, e.integrity_checked_at, e.integrity_detail, e.local_integrity_status, e.local_integrity_checked_at, e.local_integrity_detail, (e.seal IS NOT NULL) AS sealed,
          CASE WHEN e.retention = 'permanent' OR e.retain_to IS NULL THEN NULL ELSE CEIL(EXTRACT(EPOCH FROM (e.retain_to - now())) / 86400.0)::int END AS days_left,
          e.ext_status, e.ext_retention, e.ext_retain_to, e.ext_justification, e.ext_requested_at, e.ext_decided_at, e.ext_decision_note, ux.username AS ext_requested_by_username, ud.username AS ext_decided_by_username,
          f.sha256 AS footage_sha256, f.end_time AS footage_end, f.file_name, e.storage, e.local_sha256, e.local_size_bytes, e.local_saved_at, e.local_error, (e.local_path IS NOT NULL) AS has_local, e.local_path, uf.username AS flagged_by_username, ur.username AS released_by_username,
@@ -53,10 +54,12 @@ async function archiveFlag(id) {
     else { ensureDir(dst); fs.copyFileSync(src, dst); }
     const sha = await sha256File(dst);
     const size = fs.statSync(dst).size;
+    protection.lock(dst); // read-only from now on
     await withTransaction(async (client) => {
       await client.query(
         `UPDATE evidence_flag SET archive_status='archived', archive_path=$2, archive_sha256=$3, archive_size_bytes=$4, archived_at=now(), archive_error=NULL WHERE id=$1`,
         [id, rel, sha, size]);
+      await protection.custody(client, { flagId: id, action: 'archived', detail: { path: rel, size, sha256: sha, copy_kind: e.copy_kind } });
       await audit(client, { user: null, action: 'evidence.archive', entity: 'evidence_flag', entityId: id, zoneId: e.zone_id, details: { path: rel, size, sha256: sha } });
       await notify.send(client, { zone_id: e.zone_id, post_id: e.post_id, kind: 'evidence', ref_entity: 'evidence_flag', ref_id: id, title: `Evidence flag #${id} archived to the data centre`, body: 'The flagged section is stored safely and will not be deleted by the retention job.' });
     });
@@ -68,7 +71,7 @@ async function archiveFlag(id) {
 
 async function archivePending() {
   const { rows } = await pool.query(`SELECT id FROM evidence_flag WHERE archive_status = 'pending' AND status = 'active' AND cms_owns_strict(footage_id) ORDER BY id LIMIT 20`);
-  for (const { id } of rows) await archiveFlag(id);
+  for (const { id } of rows) { await protection.sealFlag(id).catch(() => {}); await archiveFlag(id); }
   return `${rows.length} flag(s) archived`;
 }
 
@@ -78,6 +81,7 @@ async function retryArchive(user, id) {
   if (rows[0].status !== 'active') throw conflict('flag is not active');
   await pool.query(`UPDATE evidence_flag SET archive_status='pending', archive_error=NULL WHERE id=$1 AND archive_status IN ('failed','pending')`, [id]);
   await audit(null, { user, action: 'evidence.retry_archive', entity: 'evidence_flag', entityId: id, zoneId: rows[0].zone_id });
+  await protection.custody(null, { flagId: id, footageId: rows[0].footage_id, action: 'archive_retry', user });
   await archiveFlag(id);
 }
 
@@ -92,6 +96,7 @@ async function release(user, id, note) {
     await client.query(`UPDATE evidence_flag SET status='released', released_by=$2, released_at=now(), release_note=$3,
        ext_status = CASE WHEN ext_status = 'pending' THEN 'rejected' ELSE ext_status END, ext_decided_by = CASE WHEN ext_status = 'pending' THEN $2 ELSE ext_decided_by END, ext_decided_at = CASE WHEN ext_status = 'pending' THEN now() ELSE ext_decided_at END, ext_decision_note = CASE WHEN ext_status = 'pending' THEN 'the flag was released' ELSE ext_decision_note END WHERE id=$1`, [id, user.id, String(note).trim().slice(0, 500)]);
     await audit(client, { user, action: 'evidence.release', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id, details: { note, retention: f.retention } });
+    await protection.custody(client, { flagId: id, footageId: f.footage_id, action: 'released', user, detail: { note: String(note).trim().slice(0, 500), retention: f.retention, copies_kept: true } });
     await notify.send(client, { zone_id: f.zone_id, post_id: f.post_id, kind: 'evidence', ref_entity: 'evidence_flag', ref_id: id, title: `Evidence flag #${id} was released by CMS`, body: String(note).trim() });
   });
 }
@@ -157,6 +162,7 @@ async function decideExtension(user, id, approve, body = {}) {
         `UPDATE evidence_flag SET ext_status='rejected', ext_decided_by=$2, ext_decided_at=now(), ext_decision_note=$3 WHERE id=$1 AND ext_status='pending'`,
         [id, user.id, note]);
     }
+    await protection.custody(client, { flagId: id, footageId: f.footage_id, action: approve ? 'extension_approved' : 'extension_rejected', user, detail: { from: endText(f), to: approve ? endText(next) : null, note: note || null } });
     await audit(client, { user, action: approve ? 'evidence.extend_approve' : 'evidence.extend_reject', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id,
       details: { from: endText(f), to: approve ? endText(next) : null, requested: f.ext_retention === 'permanent' ? 'for life' : f.ext_retain_to ? `until ${fmtD(f.ext_retain_to)}` : null, note: note || null } });
     await notify.send(client, { zone_id: f.zone_id, post_id: f.post_id, kind: 'evidence', ref_entity: 'evidence_flag', ref_id: id,
@@ -178,6 +184,7 @@ async function extend(user, id, body = {}) {
       `UPDATE evidence_flag SET retention=$2, retain_to=$3, ext_status='approved', ext_retention=$2, ext_retain_to=$3, ext_justification=$4, ext_requested_by=$5, ext_requested_at=now(), ext_decided_by=$5, ext_decided_at=now(), ext_decision_note='extended by CMS' WHERE id=$1`,
       [id, next.retention, next.retain_to, why, user.id]);
     await audit(client, { user, action: 'evidence.extend', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id, details: { from: endText(f), to: endText(next), justification: why } });
+    await protection.custody(client, { flagId: id, footageId: f.footage_id, action: 'extended', user, detail: { from: endText(f), to: endText(next), justification: why } });
     await notify.send(client, { zone_id: f.zone_id, post_id: f.post_id, kind: 'evidence', ref_entity: 'evidence_flag', ref_id: id,
       title: `CMS extended the retention of flag #${id} - now kept ${endText(next)}`, body: why });
   });
@@ -190,23 +197,17 @@ async function extend(user, id, body = {}) {
  */
 async function verify(user, id) {
   const f = await loadForDecision(user, id);
-  if (!f.archive_path) throw conflict('this flag has no archive copy at the data centre yet');
-  const abs = absPath(f.archive_path);
-  const checks = [];
-  let actual = null;
-  if (!exists(abs)) checks.push({ ok: false, text: 'The archived file is MISSING from the evidence store' });
-  else {
-    actual = await sha256File(abs);
-    checks.push({ ok: actual === f.archive_sha256, text: actual === f.archive_sha256 ? 'The archived file still matches the SHA-256 recorded when it was archived' : 'The archived file has CHANGED since it was archived (SHA-256 differs from the record)' });
-    if (f.section_start_s == null || f.copy_kind === 'whole') checks.push({ ok: actual === f.footage_sha256, text: actual === f.footage_sha256 ? 'It is identical to the delivered file' : 'It is NOT identical to the delivered file' });
-    if (f.local_sha256) {
-      const same = f.local_sha256 === f.archive_sha256;
-      checks.push({ ok: same, text: same ? "The post's copy is identical" : "The post's copy DIFFERS - the post can repair it with Verify" });
-    }
+  if (!f.archive_path && f.archive_status !== 'archived') throw conflict('this flag has no archive copy at the data centre yet');
+  // the integrity audit does the work: seal, delivered file, archive copy - and repairs a damaged copy from a good one (the damaged file goes to quarantine)
+  const r = await protection.auditFlag(id, { user, reason: 'manual', heal: true });
+  const checks = [...r.checks];
+  if (f.local_sha256) {
+    const same = f.local_sha256 === f.archive_sha256 || (f.copy_kind === 'whole' && f.local_sha256 === f.footage_sha256);
+    checks.push({ ok: same, text: same ? "The post's copy is identical" : "The post's copy DIFFERS - the post can repair it with Verify" });
   }
-  const ok = checks.every((c) => c.ok);
-  await audit(null, { user, action: 'evidence.verify', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id, details: { ok, result: ok ? 'passed' : 'FAILED', text: checks.map((c) => c.text).join('; '), sha256: actual } });
-  return { ok, actual, recorded: f.archive_sha256, checks };
+  const ok = r.status === 'ok' || r.status === 'repaired' ? checks.every((c) => c.ok !== false) : false;
+  await audit(null, { user, action: 'evidence.verify', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id, details: { ok, result: ok ? (r.status === 'repaired' ? 'repaired' : 'passed') : 'FAILED', text: checks.map((c) => c.text).join('; '), status: r.status } });
+  return { ok, status: r.status, repaired: r.repaired.length > 0, checks, recorded: f.archive_sha256 };
 }
 
 /**

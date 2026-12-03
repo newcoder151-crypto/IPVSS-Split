@@ -2255,6 +2255,29 @@
     });
   }
 
+  // ---------- evidence protection: integrity badge, chain of custody ------------------------------------------------------------------
+  const CUSTODY_TEXT = {
+
+      flagged: "Flagged as evidence", sealed: "Sealed", archived: "Archived on CMS", archive_retry: "Archive retried", local_copy_saved: "Copy saved at the post",
+      view_granted: "Viewed", download_granted: "Downloaded", verified: "Integrity verified", verify_failed: "Integrity check FAILED", tamper_detected: "TAMPERING detected",
+      missing_detected: "MISSING copy detected", repaired: "Damaged copy restored", seal_broken: "SEAL BROKEN", extension_requested: "Longer retention asked for",
+      extension_approved: "Longer retention approved", extension_rejected: "Longer retention rejected", extended: "Retention extended", released: "Released",
+      expired: "Retention ended", purged: "Removed after the grace period", delete_blocked: "Deletion attempt BLOCKED" };
+  const CUSTODY_RED = new Set(["tamper_detected", "missing_detected", "seal_broken", "verify_failed", "delete_blocked"]);
+  const INTEG = { ok: ["protected", "green"], unchecked: ["sealed - not checked yet", "grey"], repaired: ["restored after damage", "amber"], tampered: ["ALTERED", "red"], missing: ["COPY MISSING", "red"], seal_broken: ["SEAL BROKEN", "red"] };
+  const integOf = (f) => ["tampered", "missing", "seal_broken", "repaired", "unchecked", "ok"].find((s) => s === (f.integrity_status || "unchecked") || s === (f.local_integrity_status || "unchecked"));
+  const protBadge = (f) => {
+    const [t, c] = INTEG[integOf(f)] || INTEG.unchecked;
+    return h("div", { title: f.local_integrity_detail || f.integrity_detail || "Re-checked against the sealed checksum every few minutes" }, badge(t, c));
+  };
+  const custodyDetail = (d) => Object.entries(d || {}).filter(([, v]) => v != null && v !== "").slice(0, 5).map(([k, v]) => `${k.replace(/_/g, " ")}: ${typeof v === "object" ? JSON.stringify(v) : String(v).length > 40 ? String(v).slice(0, 12) + "..." : v}`).join(" - ");
+  const custodyList = (chain) =>
+    chain && chain.length
+      ? h("div", { class: "tl" }, chain.map((x) => h("div", { class: `tev ${CUSTODY_RED.has(x.action) ? "bad" : ""}` },
+          h("div", { class: "tb" }, h("b", {}, CUSTODY_TEXT[x.action] || x.action), " ", h("span", { class: "muted" }, `#${x.seq} - ${x.side === "rpf" ? "post" : x.side === "cms" ? "CMS" : "system"}`),
+            custodyDetail(x.detail) ? h("div", { class: "tbody" }, custodyDetail(x.detail)) : null, h("div", { class: "muted tm" }, `${fmtTime(x.at)} - ${x.actor_name || "system"}`)))))
+      : h("div", { class: "muted" }, "Nothing recorded yet.");
+
   // ---------- checksum verdict + verify / repair ----------------------------------------------------------------------------------
   const checkChip = (f) =>
     f.checksum_check.state === "mismatch"
@@ -2351,6 +2374,8 @@
   function retentionDialog(f) {
     const row = (k, v) => (v == null || v === "" ? null : [h("dt", {}, k), h("dd", {}, v)]);
     const hist = h("div", { class: "muted" }, "Loading history...");
+    const chainBox = h("div", { class: "muted" }, "Loading...");
+    api(`/api/flags/${f.id}/custody`).then((c) => chainBox.replaceChildren(custodyList(c))).catch(() => chainBox.replaceChildren(h("div", { class: "muted" }, "The chain of custody is not available.")));
     api(`/api/flags/${f.id}/history`)
       .then((ev) =>
         hist.replaceChildren(
@@ -2385,6 +2410,11 @@
         shaLine(f.section_start_s == null || f.copy_kind === "whole" ? "CMS copy" : "CMS copy (the section)", f.archive_sha256, true) || h("div", { class: "muted" }, "No CMS archive copy yet"),
         shaLine(f.section_start_s == null || f.copy_kind === "whole" ? "Copy at this post" : "Copy at this post (the section)", f.local_sha256, true),
       ),
+      h("div", { class: "shablock" }, h("h3", {}, "Protection"), protBadge(f),
+        h("div", { class: "muted" }, `${f.sealed ? "Sealed (signed when it was flagged)" : "Not sealed yet"} - the CMS copies were last checked ${f.integrity_checked_at ? fmtTime(f.integrity_checked_at) : "never"}, the post's copy ${f.local_integrity_checked_at ? fmtTime(f.local_integrity_checked_at) : "never"}`),
+        f.integrity_detail && !["ok", "unchecked"].includes(f.integrity_status) ? h("div", { class: "err-line", style: "white-space:normal" }, f.integrity_detail) : null,
+        f.local_integrity_detail && !["ok", "unchecked"].includes(f.local_integrity_status) ? h("div", { class: "err-line", style: "white-space:normal" }, f.local_integrity_detail) : null),
+      h("div", { class: "shablock" }, h("h3", {}, "Chain of custody"), chainBox),
       h("div", { class: "shablock" }, h("h3", {}, "History"), hist),
       h(
         "div",
@@ -2951,6 +2981,10 @@
       const soon30 = rows.filter((f) => f.retention === "timed" && f.days_left != null && f.days_left <= 30).length;
       const asked = rows.filter((f) => f.ext_status === "pending").length;
       const mism = rows.filter((f) => f.checksum_check.state === "mismatch").length;
+      const protBad = rows.filter((f) => ["tampered", "missing", "seal_broken"].includes(f.integrity_status) || ["tampered", "missing", "seal_broken"].includes(f.local_integrity_status));
+      const protBanner = protBad.length
+        ? h("div", { class: "note", style: "border-color:var(--red);background:var(--red-soft);margin-bottom:12px" }, ic("shield", 14), " ", h("b", { style: "color:var(--red)" }, `${protBad.length} recording${protBad.length === 1 ? "" : "s"} failed the integrity check: `), `flag${protBad.length === 1 ? "" : "s"} ${protBad.map((f) => "#" + f.id).join(", ")}. The damaged file is kept as proof. Tell the CMS administrator.`)
+        : null;
       const pick = (patch) => {
         Object.assign(st, { soon: "", ext: "", ret: "", ...patch });
         refresh();
@@ -2990,6 +3024,7 @@
           btnI("download", "Export CSV", { class: "btn", onclick: () => exportRetention(rows), disabled: !rows.length }),
         ),
         h("div", { class: "muted mb" }, `How it works: choose Extend on a recording - CMS decides (approves, changes the date, or rejects) and you are told here. You also get a reminder 30, 7 and 1 day before a retention ends.${mism ? ` ${mism} recording${mism === 1 ? " has" : "s have"} a checksum problem - press Verify checksums.` : ""}`),
+        protBanner,
         tiles,
         searchBar("retention", { trains, by: [["recorded", "Recorded"], ["flagged", "Flagged"]] }),
         capNote(rows),
@@ -3027,6 +3062,7 @@
                     "td",
                     {},
                     checkChip(f),
+                    protBadge(f),
                     shaLine(f.checksum_check.whole ? "CMS" : "CMS section", f.archive_sha256),
                     shaLine(f.checksum_check.whole ? "local" : "local section", f.local_sha256),
                     !f.archive_sha256 && !f.local_sha256 ? h("span", { class: "muted" }, "not copied yet") : null,

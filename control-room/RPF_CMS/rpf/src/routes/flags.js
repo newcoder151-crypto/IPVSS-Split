@@ -5,7 +5,8 @@ const config = require('../config');
 const { postScopeSql, canSeePost } = require('../services/scope');
 const { audit } = require('../services/audit');
 const { parseId, parseLimit, parseTs, requireText, rangeSql, likeSql, trainSql, mnvrSql } = require('../services/util');
-const { badRequest, notFound, conflict, wrap } = require('../errors');
+const { badRequest, notFound, conflict, forbidden, wrap } = require('../errors');
+const protection = require('../services/evidenceProtection');
 const checksumCheck = require('../services/checksumCheck');
 const { auditText } = require('../services/incidentTrail');
 const { localAbs, exists, sha256File, replaceLocal } = require('../services/localEvidence');
@@ -17,6 +18,7 @@ const FLAG_SELECT = `
   SELECT e.id, e.footage_id, e.incident_id, e.retention, e.retain_from, e.retain_to, e.justification, e.status, e.flagged_at,
          e.section_start_s, e.section_end_s, e.section_from, e.section_to, e.copy_kind,
          e.archive_status, e.archive_size_bytes, e.archived_at, e.archive_sha256, e.archive_error, e.released_at, e.release_note,
+         e.integrity_status, e.integrity_checked_at, e.integrity_detail, e.local_integrity_status, e.local_integrity_checked_at, e.local_integrity_detail, (e.seal IS NOT NULL) AS sealed,
          e.storage, (e.local_path IS NOT NULL) AS has_local, e.local_sha256, e.local_size_bytes, e.local_saved_at, e.local_error, e.local_path,
          u.username AS flagged_by_username,
          CASE WHEN e.retention = 'permanent' OR e.retain_to IS NULL THEN NULL ELSE CEIL(EXTRACT(EPOCH FROM (e.retain_to - now())) / 86400.0)::int END AS days_left,
@@ -96,37 +98,31 @@ router.post('/:id/verify', wrap(async (req, res) => {
   const f = rows[0];
   if (!f || !canSeePost(req.user, f.post_id, f.zone_id)) throw notFound('flag not found');
   if (!f.local_path) throw conflict('this flag has no copy saved at the post');
-  const abs = localAbs(f.local_path);
-  const whole = f.section_start_s == null || f.copy_kind === 'whole';
-  const want = whole ? f.footage_sha256 : f.archive_sha256; // what the local copy must equal
-  const checks = [];
-  let actual = exists(abs) ? await sha256File(abs) : null;
-  if (!actual) checks.push({ ok: false, text: "The post's copy is MISSING from the local evidence folder" });
-  else checks.push({ ok: actual === f.local_sha256, text: actual === f.local_sha256 ? "The post's copy still matches the SHA-256 recorded when it was saved" : "The post's copy has CHANGED since it was saved (SHA-256 differs from the record)" });
-  if (want) checks.push({ ok: actual === want, text: actual === want ? (whole ? 'It is identical to the delivered file' : "It is identical to the CMS copy of the section") : (whole ? 'It is NOT identical to the delivered file' : 'It is NOT identical to the CMS copy of the section') });
-  else checks.push({ ok: null, text: 'The CMS has not archived this flag yet, so there is nothing to compare with' });
-  let repaired = false;
-  if (req.body && req.body.repair && want && actual !== want) {
-    let src = null;
-    if (whole) { // repair from the delivered file itself (its checksum is the reference)
-      const dp = (await pool.query('SELECT storage_path FROM delivered_footage WHERE id = $1', [f.footage_id])).rows[0];
-      src = dp ? await resolveFootageFile(dp.storage_path, f.footage_sha256) : null;
-    } else if (f.archive_status === 'archived') src = await resolveFootageFile(f.archive_path || `archive/zone-${f.zone_id}/flag-${id}.mp4`, f.archive_sha256);
-    const from = src && src.file;
-    if (!from) throw conflict('the CMS archive copy cannot be reached from this post, so the local copy cannot be repaired automatically');
-    const fixedSha = await replaceLocal(abs, from);
-    if (fixedSha !== want) throw conflict('the source copy itself does not match its recorded checksum - tell CMS');
-    await withTransaction(async (client) => {
-      await client.query(`UPDATE evidence_flag SET local_sha256 = $2, local_size_bytes = $3, local_saved_at = now(), local_error = NULL WHERE id = $1`, [id, fixedSha, require('fs').statSync(abs).size]);
-      await audit(client, { user: req.user, action: 'evidence.local_resync', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id, details: { from_sha256: actual, to_sha256: fixedSha } });
-    });
-    actual = fixedSha; repaired = true;
-    checks.length = 0;
-    checks.push({ ok: true, text: "The post's copy was replaced by the CMS archive copy and now matches" });
-  }
-  const ok = checks.every((c) => c.ok !== false);
-  await audit(null, { user: req.user, action: 'evidence.verify', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id, details: { ok, result: ok ? (repaired ? 'repaired' : 'passed') : 'FAILED', text: checks.map((c) => c.text).join('; '), sha256: actual } });
-  res.json({ ok, repaired, actual, checks });
+  // the integrity audit does the work: seal, then the post's copy against the sealed checksum; with repair=true a damaged copy is rebuilt from the CMS copy
+  const r = await protection.auditLocal(id, { user: req.user, reason: 'manual', heal: !!(req.body && req.body.repair) });
+  const ok = r.checks.every((c) => c.ok !== false);
+  await audit(null, { user: req.user, action: 'evidence.verify', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id, details: { ok, result: ok ? (r.repaired ? 'repaired' : 'passed') : 'FAILED', text: r.checks.map((c) => c.text).join('; '), status: r.status } });
+  res.json({ ok, repaired: !!r.repaired, status: r.status, checks: r.checks });
+}));
+
+/** GET /api/flags/:id/custody - the chain of custody of one flag (hash-chained, append-only). */
+router.get('/:id/custody', wrap(async (req, res) => {
+  const id = parseId(req.params.id);
+  const { rows } = await pool.query(`${FLAG_SELECT} WHERE e.id = $1`, [id]);
+  const f = rows[0];
+  if (!f || !canSeePost(req.user, f.post_id, f.zone_id)) throw notFound('flag not found');
+  res.json(await protection.history(id));
+}));
+
+/** Evidence cannot be deleted: not here, not in the database (trigger). The attempt is recorded. */
+router.delete('/:id', wrap(async (req, res) => {
+  const id = parseId(req.params.id);
+  const { rows } = await pool.query(`${FLAG_SELECT} WHERE e.id = $1`, [id]);
+  const f = rows[0];
+  if (!f || !canSeePost(req.user, f.post_id, f.zone_id)) throw notFound('flag not found');
+  await protection.custody(null, { flagId: id, footageId: f.footage_id, action: 'delete_blocked', user: req.user, detail: { ip: req.ip } });
+  await audit(null, { user: req.user, action: 'evidence.delete_blocked', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id });
+  throw forbidden('evidence cannot be deleted. A timed retention ends by itself; ask CMS if a recording must be released.');
 }));
 
 /**
@@ -164,6 +160,7 @@ router.post('/:id/extend', wrap(async (req, res) => {
         WHERE id=$1 AND status='active' AND ext_status IS DISTINCT FROM 'pending'`,
       [id, retention, to, why, req.user.id]);
     if (!up.rowCount) throw conflict('a request for this recording is already waiting for CMS to decide');
+    await protection.custody(client, { flagId: id, footageId: f.footage_id, action: 'extension_requested', user: req.user, detail: { from: `until ${fmtD(cur)}`, to: retention === 'permanent' ? 'for life' : `until ${fmtD(to)}`, justification: why } });
     await audit(client, { user: req.user, action: 'evidence.extend_request', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id,
       details: { from: `until ${fmtD(cur)}`, to: retention === 'permanent' ? 'for life' : `until ${fmtD(to)}`, justification: why } });
   });
@@ -196,6 +193,7 @@ router.post('/:id/access', wrap(async (req, res) => {
     await client.query(
       `INSERT INTO video_access_grant (request_id, user_id, token_hash, expires_at, footage_id, flag_id, purpose) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [f.request_id, req.user.id, tokenHash, expiresAt, f.footage_id, f.id, source === 'local' ? `${purpose}_local` : purpose]);
+    await protection.custody(client, { flagId: f.id, footageId: f.footage_id, action: purpose === 'view' ? 'view_granted' : 'download_granted', user: req.user, detail: { source, sha256: source === 'local' ? f.local_sha256 : f.archive_sha256 } });
     await audit(client, { user: req.user, action: `${purpose === 'view' ? 'evidence.view' : 'evidence.download'}${source === 'local' ? '.local' : ''}`, entity: 'evidence_flag', entityId: f.id, zoneId: f.zone_id,
       details: { footage_id: f.footage_id, source, sha256: source === 'local' ? f.local_sha256 : f.archive_sha256 } });
   });

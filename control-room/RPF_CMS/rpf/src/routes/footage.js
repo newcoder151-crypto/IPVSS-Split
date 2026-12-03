@@ -29,6 +29,7 @@ const {
 } = require("../errors");
 const { hasFfmpeg } = require("../services/clip");
 const localEvidence = require("../services/localEvidence");
+const protection = require("../services/evidenceProtection");
 
 const router = express.Router();
 
@@ -380,6 +381,15 @@ router.post(
             copyKind,
           ],
         );
+        // seal it (the facts that make it evidence, signed with a key outside the database) and start its chain of custody
+        const seal = await protection.sealNew(client, rows[0].id);
+        await protection.custody(client, {
+          flagId: rows[0].id,
+          footageId: f.id,
+          action: "flagged",
+          user: req.user,
+          detail: { retention, retain_to: to, storage, copy_kind: copyKind, section, sha256: f.sha256, sealed: !!seal, justification },
+        });
         await audit(client, {
           user: req.user,
           action: "footage.flag",
@@ -448,6 +458,8 @@ router.post(
           zoneId: f.zone_id,
           details: { path: saved.rel, size: saved.size, sha256: saved.sha256 },
         });
+        protection.lock(localEvidence.localAbs(saved.rel)); // read-only from now on
+        await protection.custody(null, { flagId: flag.id, footageId: f.id, action: "local_copy_saved", user: req.user, detail: { path: saved.rel, size: saved.size, sha256: saved.sha256 } });
         flag.local_saved = true;
       } catch (e) {
         localEvidence.discard(tmpLocal);

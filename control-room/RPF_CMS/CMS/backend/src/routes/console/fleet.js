@@ -120,7 +120,7 @@ router.get(
     let id;
     if (/^M-[0-9A-F]{6}-\d+$/i.test(req.params.id)) {
       // the unique id the CMS gave the unit (M-3F9A2C-0007) works wherever the number does
-      const r = await pool.query("SELECT id FROM nvr_unit WHERE mnvr_uid = upper($1)", [req.params.id]);
+      const r = await pool.query("SELECT id FROM nvr_unit WHERE mnvr_uid = upper($1) UNION SELECT nvr_id FROM nvr_uid_alias WHERE old_uid = upper($1)", [req.params.id]);
       if (!r.rows[0]) throw notFound("NVR not found");
       id = r.rows[0].id;
     } else id = parseId(req.params.id);

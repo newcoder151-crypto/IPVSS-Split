@@ -37,7 +37,7 @@ CFG_CMS_PORT="$(cfg_need CMS_PORT)"; CFG_RPF_PORT="$(cfg_need RPF_PORT)"; CFG_LO
 # several CMS finding each other (config/control-room.conf; an environment variable of the same name wins for this run). Exported: CMS + RPF read them.
 export_cluster_conf() {
   local k v
-  for k in CMS_DISCOVERY CMS_DISCOVERY_PORT CMS_CLUSTER_KEY CMS_DISCOVERY_BROADCAST CMS_SEED_URLS CMS_NODE_NAME CMS_NODE_LOCATION EVIDENCE_COPY; do
+  for k in CMS_DISCOVERY CMS_DISCOVERY_PORT CMS_CLUSTER_KEY CMS_DISCOVERY_BROADCAST CMS_SEED_URLS CMS_NODE_NAME CMS_NODE_LOCATION EVIDENCE_COPY EVIDENCE_LOCK_FILES EVIDENCE_IMMUTABLE EVIDENCE_AUDIT_MINUTES EVIDENCE_AUDIT_BUDGET_MB EVIDENCE_TRASH_DAYS; do
     v="${!k:-}"; [[ -n "$v" ]] || v="$(cfg "$k")"
     export "$k=$v"
   done

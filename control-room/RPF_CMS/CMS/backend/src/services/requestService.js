@@ -365,6 +365,7 @@ async function deliver(r, cov, partial) {
   } else fs.renameSync(full, out);
   const sha = await sha256File(out);
   const size = fs.statSync(out).size;
+  require('./evidenceProtection').lock(out); // a delivered recording is read-only from the moment it exists
   const duration = await probeDuration(out);
   const start = from;
   const end = to;

@@ -2789,3 +2789,6 @@ table.reg .shaline { margin: 3px 0; }
 .feed.slim .fe .fb1 { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .feed.slim .fe .fw1 { margin-left: auto; flex: 0 0 auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .item.line1 .err-line.muted { color: var(--muted); }
+
+/* evidence protection: failed events stand out in the chain of custody */
+.tev.bad .tb > b { color: var(--red); }

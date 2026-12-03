@@ -11,6 +11,7 @@ const path = require('path');
 const { resolveFootageFile, mimeFor, diagnose } = require('../services/storage');
 const { clipFile } = require('../services/clip');
 const localEvidence = require('../services/localEvidence');
+const protection = require('../services/evidenceProtection');
 const { canSeePost } = require('../services/scope');
 const { audit } = require('../services/audit');
 const { parseId } = require('../services/util');
@@ -42,10 +43,17 @@ router.get('/:id', wrap(async (req, res) => {
   let file; let sha256 = g.sha256; let format = g.format;
   if (g.flag_id) { // the archived evidence clip of a flag
     if (String(g.purpose).endsWith('_local')) { // the copy this post saved locally
-      const { rows: lr } = await pool.query(`SELECT local_path, local_sha256 FROM evidence_flag WHERE id = $1 AND local_path IS NOT NULL`, [g.flag_id]);
+      const { rows: lr } = await pool.query(`SELECT local_path, local_sha256, local_size_bytes FROM evidence_flag WHERE id = $1 AND local_path IS NOT NULL`, [g.flag_id]);
       if (!lr.length) throw notFound('local copy not found');
       const abs = localEvidence.localAbs(lr[0].local_path);
-      if (!localEvidence.exists(abs)) throw notFound('the local copy is missing from the local evidence store');
+      // never hand out a copy that no longer matches: a download is hashed in full, a view is checked by size (the audit job hashes it)
+      let intact = localEvidence.exists(abs) && (!lr[0].local_size_bytes || fs.statSync(abs).size === Number(lr[0].local_size_bytes));
+      if (intact && req.query.download === '1') intact = (await localEvidence.sha256File(abs)) === lr[0].local_sha256 || (await protection.auditLocal(g.flag_id, { reason: 'checked before download', heal: false })).status === 'ok';
+      if (!intact) {
+        const r = await protection.auditLocal(g.flag_id, { reason: 'checked before download', heal: true }).catch(() => null);
+        if (!r || r.status !== 'repaired') throw new HttpError(409, 'the post\'s copy failed its integrity check, so it is not served. The damaged file is kept in quarantine as proof; the CMS administrator has been told.');
+        if (req.query.download === '1') throw new HttpError(409, 'the post\'s copy had been altered and was just rebuilt from the CMS copy - request the link again');
+      }
       file = { file: abs, size: fs.statSync(abs).size };
       sha256 = lr[0].local_sha256; format = 'MP4';
     } else {

@@ -110,6 +110,7 @@ ensure_env_file() {
     set_env CMS_PORT    "${CMS_PORT:-$CFG_CMS_PORT}"
     set_env JWT_SECRET  "$(rand_hex 48)"
     set_env CMS_JWT_SECRET "$(rand_hex 48)"
+    set_env EVIDENCE_SEAL_KEY "$(rand_hex 32)"
     chmod 600 .env
     say "    wrote $ROOT/.env (review it; keep it out of version control)"
   fi
@@ -118,6 +119,10 @@ ensure_env_file() {
   set -a; . ./.env; set +a
   if [[ -z "${CMS_JWT_SECRET:-}" || ${#CMS_JWT_SECRET} -lt 32 ]]; then
     step "Generating CMS_JWT_SECRET"; set_env CMS_JWT_SECRET "$(rand_hex 48)"; set -a; . ./.env; set +a
+  fi
+  # the key that seals evidence flags (CMS and RPF must hold the same one; an RPF on another computer is given a copy of this value)
+  if [[ -z "${EVIDENCE_SEAL_KEY:-}" || ${#EVIDENCE_SEAL_KEY} -lt 32 ]]; then
+    step "Generating EVIDENCE_SEAL_KEY"; set_env EVIDENCE_SEAL_KEY "$(rand_hex 32)"; set -a; . ./.env; set +a
   fi
   if [[ -z "${JWT_SECRET:-}" || ${#JWT_SECRET} -lt 32 ]]; then
     step "Generating JWT_SECRET"; set_env JWT_SECRET "$(rand_hex 48)"; set -a; . ./.env; set +a
@@ -338,6 +343,7 @@ start_cms() {
     PORT="$CMS_PORT" PORT_AUTO=0 PRIORITY_THRESHOLD="$PRIORITY_THRESHOLD" CMS_JWT_SECRET="$CMS_JWT_SECRET" MEDIA_ROOT="$MEDIA_DIR" \
     CMS_DISCOVERY="${CMS_DISCOVERY:-$(cfg CMS_DISCOVERY)}" CMS_DISCOVERY_PORT="${CMS_DISCOVERY_PORT:-$(cfg CMS_DISCOVERY_PORT)}" CMS_CLUSTER_KEY="${CMS_CLUSTER_KEY:-$(cfg CMS_CLUSTER_KEY)}" \
     CMS_DISCOVERY_BROADCAST="${CMS_DISCOVERY_BROADCAST:-$(cfg CMS_DISCOVERY_BROADCAST)}" CMS_SEED_URLS="${CMS_SEED_URLS:-$(cfg CMS_SEED_URLS)}" \
+    EVIDENCE_SEAL_KEY="$EVIDENCE_SEAL_KEY" EVIDENCE_LOCK_FILES="${EVIDENCE_LOCK_FILES:-$(cfg EVIDENCE_LOCK_FILES)}" EVIDENCE_IMMUTABLE="${EVIDENCE_IMMUTABLE:-$(cfg EVIDENCE_IMMUTABLE)}" EVIDENCE_AUDIT_MINUTES="${EVIDENCE_AUDIT_MINUTES:-$(cfg EVIDENCE_AUDIT_MINUTES)}" EVIDENCE_AUDIT_BUDGET_MB="${EVIDENCE_AUDIT_BUDGET_MB:-$(cfg EVIDENCE_AUDIT_BUDGET_MB)}" EVIDENCE_TRASH_DAYS="${EVIDENCE_TRASH_DAYS:-$(cfg EVIDENCE_TRASH_DAYS)}" \
     CMS_NODE_NAME="${CMS_NODE_NAME:-$(cfg CMS_NODE_NAME)}" CMS_NODE_LOCATION="${CMS_NODE_LOCATION:-$(cfg CMS_NODE_LOCATION)}" CMS_PUBLIC_URL="${CMS_PUBLIC_URL:-}" \
     LEGACY_API="${LEGACY_API:-$([[ "$DEMO" == 1 ]] && echo 1 || echo 0)}" \
     AUTO_APPROVE_REQUESTS="${AUTO_APPROVE_REQUESTS:-0}" node src/server.js
@@ -352,7 +358,7 @@ start_rpf() {
   step "Starting RPF (API + dashboard) on :$RPF_PORT  [database role: $user]"
   spawn rpf "$ROOT" -- \
     DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_NAME="$DB_NAME" DB_USER="$user" DB_PASSWORD="$pass" \
-    PORT="$RPF_PORT" PORT_AUTO=0 CMS_HOST="$CFG_LOOPBACK_HOST" CMS_PORT="$CMS_PORT" MEDIA_ROOT="$MEDIA_DIR" EVIDENCE_COPY="${EVIDENCE_COPY:-$(cfg EVIDENCE_COPY)}" node src/server.js
+    PORT="$RPF_PORT" PORT_AUTO=0 CMS_HOST="$CFG_LOOPBACK_HOST" CMS_PORT="$CMS_PORT" MEDIA_ROOT="$MEDIA_DIR" EVIDENCE_COPY="${EVIDENCE_COPY:-$(cfg EVIDENCE_COPY)}" EVIDENCE_SEAL_KEY="$EVIDENCE_SEAL_KEY" EVIDENCE_LOCK_FILES="${EVIDENCE_LOCK_FILES:-$(cfg EVIDENCE_LOCK_FILES)}" EVIDENCE_IMMUTABLE="${EVIDENCE_IMMUTABLE:-$(cfg EVIDENCE_IMMUTABLE)}" EVIDENCE_AUDIT_MINUTES="${EVIDENCE_AUDIT_MINUTES:-$(cfg EVIDENCE_AUDIT_MINUTES)}" EVIDENCE_AUDIT_BUDGET_MB="${EVIDENCE_AUDIT_BUDGET_MB:-$(cfg EVIDENCE_AUDIT_BUDGET_MB)}" EVIDENCE_TRASH_DAYS="${EVIDENCE_TRASH_DAYS:-$(cfg EVIDENCE_TRASH_DAYS)}" node src/server.js
   wait_http rpf "http://$CFG_LOOPBACK_HOST:$RPF_PORT/health" || return 1
 }
 

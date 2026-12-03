@@ -4,6 +4,7 @@ const settings = require('./settings');
 const { audit } = require('./audit');
 const { absPath } = require('./fsutil');
 const notify = require('./notify');
+const protection = require('./evidenceProtection');
 
 /**
  * 30-day FIFO on RAW segments only. A segment is protected while any ACTIVE evidence flag's section
@@ -58,12 +59,15 @@ async function run({ dryRun = false, user = null } = {}) {
        JOIN video_request r ON r.id=f.video_request_id JOIN rpf_post p ON p.id=r.post_id
       WHERE e.status='active' AND e.retention='timed' AND e.retain_to <= now() AND cms_owns_strict(e.footage_id)`);
   for (const e of exp) {
-    if (e.archive_path) { try { fs.rmSync(absPath(e.archive_path), { force: true }); } catch (_) { /* ignore */ } }
+    let moved = null;
+    if (e.archive_path) { try { moved = protection.trash(absPath(e.archive_path), e.id); } catch (_) { /* ignore */ } } // recoverable for EVIDENCE_TRASH_DAYS, not deleted
     await pool.query(`UPDATE evidence_flag SET status='released', released_at=now(), release_note='retention period elapsed',
        ext_decision_note = CASE WHEN ext_status = 'pending' THEN 'the retention period ended before the request was decided' ELSE ext_decision_note END, ext_decided_at = CASE WHEN ext_status = 'pending' THEN now() ELSE ext_decided_at END, ext_status = CASE WHEN ext_status = 'pending' THEN 'rejected' ELSE ext_status END,
        archive_status = CASE WHEN archive_path IS NULL THEN archive_status ELSE 'purged' END WHERE id=$1`, [e.id]);
     await audit(null, { user, action: 'evidence.expire', entity: 'evidence_flag', entityId: e.id, zoneId: e.zone_id });
+    await protection.custody(null, { flagId: e.id, action: 'expired', side: 'system', user, detail: { archive_moved_to: moved, recoverable_days: moved && moved !== 'deleted' ? require('../config').evidence.trashDays : 0 } });
   }
+  const purged = await protection.purgeTrash().catch(() => 0); // expired evidence copies past their grace period
   if (deleted || exp.length) await audit(null, { user, action: 'retention.run', entity: 'video_segment', details: { deleted, bytes, flags_expired: exp.length, retention_days: days } });
   if (!dryRun) await pool.query(`DELETE FROM console_notice WHERE read_at < now() - interval '60 days'`).catch(() => {}); // old, already-read bell notices
   return { deleted, bytes, flags_expired: exp.length };

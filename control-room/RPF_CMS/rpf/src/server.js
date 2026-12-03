@@ -215,6 +215,11 @@ async function main() {
   setInterval(checkLe, 60000).unref();
   const live = require("./services/live");
   live.start();
+  // evidence protection: re-check this post's local evidence copies against their seals on a timer (a changed or missing copy is quarantined and rebuilt)
+  require("./services/evidenceProtection").start(async () => {
+    const post = await require("./services/binding").boundPost();
+    return post ? post.id : null;
+  });
   process.on("SIGTERM", () => {
     live.stop();
     server.close(() => process.exit(0));

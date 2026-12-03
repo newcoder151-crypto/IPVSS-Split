@@ -364,7 +364,8 @@
     ['Entered at the RPF', `${fmtTime(f.flagged_at)} by ${f.flagged_by_username}`], ['Justification', f.justification],
     f.storage !== 'local' ? ['CMS copy', [stBadge('arch', f.archive_status), f.archive_size_bytes ? ` ${fmtSize(f.archive_size_bytes)}` : '', f.archive_error ? h('div', { class: 'muted' }, f.archive_error) : null]] : null,
     f.storage !== 'cms' ? ['Local copy at the post', f.has_local ? `saved ${fmtTime(f.local_saved_at)} - ${fmtSize(f.local_size_bytes)} (the file is on the post's own server)` : badge(f.local_error || 'not saved', 'red')] : null,
-    f.footage_sha256 ? ['SHA-256 of the delivered recording (whole file)', C.shaLine('', f.footage_sha256, true)] : null, f.archive_sha256 ? [f.section_start_s == null ? 'SHA-256 of the CMS copy' : 'SHA-256 of the CMS copy (the section)', C.shaLine('', f.archive_sha256, true)] : null, f.local_sha256 ? [f.section_start_s == null ? "SHA-256 of the post's copy" : "SHA-256 of the post's copy (the section)", C.shaLine('', f.local_sha256, true)] : null,
+    f.footage_sha256 ? ['SHA-256 of the delivered recording (whole file)', C.shaLine('', f.footage_sha256, true)] : null, f.archive_sha256 ? [f.section_start_s == null || f.copy_kind === 'whole' ? 'SHA-256 of the CMS copy' : 'SHA-256 of the CMS copy (the section)', C.shaLine('', f.archive_sha256, true)] : null, f.local_sha256 ? [f.section_start_s == null || f.copy_kind === 'whole' ? "SHA-256 of the post's copy" : "SHA-256 of the post's copy (the section)", C.shaLine('', f.local_sha256, true)] : null,
+    ['Protection', protBlock(f)],
     f.checksum_check ? ['Checksum check', [checkChip(f), checkLines(f), f.archive_sha256 ? h('button', { class: 'btn sm', onclick: () => verifyDialog(f) }, C.ic('shield', 13), 'Verify now') : null]] : null,
     f.ext_status ? ['Longer retention', [C.extStatus(f), f.ext_justification ? h('div', { class: 'muted' }, `Reason given: ${f.ext_justification}`) : null]] : null,
     f.released_at ? ['Released', `${fmtTime(f.released_at)}${f.released_by_username ? ` by ${f.released_by_username}` : ''} - ${f.release_note}`] : null]);
@@ -383,25 +384,26 @@
   }
   V.evidence = async () => {
     const limit = 200; const off = Number(S.params.offset || 0);
-    const d = await api('/evidence' + qs({ status: S.params.estatus === undefined ? 'active' : S.params.estatus, limit, offset: off, zone_id: S.params.zone_id, ...C.dateParams() }));
+    const [d, integ] = await Promise.all([api('/evidence' + qs({ status: S.params.estatus === undefined ? 'active' : S.params.estatus, limit, offset: off, zone_id: S.params.zone_id, ...C.dateParams() })), api('/evidence-integrity').catch(() => null)]);
     return C.splitView('evidence', {
       head: head('Evidence - flagged recordings', C.zoneSelect(), chips([['active', 'Held'], ['released', 'Released'], ['', 'All']], S.params.estatus === undefined ? 'active' : S.params.estatus, (v) => { S.params.estatus = v; S.params.offset = 0; C.refresh(); }), h('span', { class: 'muted' }, `${fmtSize(d.archive_bytes)} archived on CMS`)),
       emptyPane: 'Select a flagged recording to play it and see what the officer entered.',
-      list: (st) => h('div', {}, C.dateTrainBar({ id: 'evidence', trains: d.trains, mnvrs: d.mnvrs, by: [['recorded', 'Recorded'], ['flagged', 'Flagged']] }), C.groupedList('evidence', d.rows, EVID_GROUP, (rs) => table(['#', 'Flagged', 'Section', 'Kept', 'Copies'],
+      list: (st) => h('div', {}, integ ? protBanner(integ) : null, C.dateTrainBar({ id: 'evidence', trains: d.trains, mnvrs: d.mnvrs, by: [['recorded', 'Recorded'], ['flagged', 'Flagged']] }), C.groupedList('evidence', d.rows, EVID_GROUP, (rs) => table(['#', 'Flagged', 'Section', 'Kept', 'Copies'],
         rs.map((f) => h('tr', { class: `click ${st.current === f.id ? 'sel' : ''}`, 'data-id': f.id, 'data-ref': `evidence_flag:${f.id}`, onclick: () => showFlag(st, f) }, h('td', {}, f.id, f.incident_id ? h('div', { class: 'muted' }, `inc #${f.incident_id}`) : null), h('td', {}, fmtShort(f.flagged_at), h('div', { class: 'muted' }, `${f.flagged_by_username} - ${f.post_name}`)),
-          h('td', {}, sectionText(f), h('div', { class: 'muted' }, `${f.camera_name} / ${f.nvr_name}`), h('div', { class: 'muted' }, camOf(f))), h('td', {}, C.keptChip(f), f.retention === 'permanent' ? null : h('div', { class: 'muted' }, `until ${C.fmtDate(f.retain_to)}`), f.ext_status === 'pending' ? h('div', {}, badge('extension pending', 'amber')) : null), h('td', {}, storageBadges(f)))),
+          h('td', {}, sectionText(f), h('div', { class: 'muted' }, `${f.camera_name} / ${f.nvr_name}`), h('div', { class: 'muted' }, camOf(f))), h('td', {}, C.keptChip(f), f.retention === 'permanent' ? null : h('div', { class: 'muted' }, `until ${C.fmtDate(f.retain_to)}`), f.ext_status === 'pending' ? h('div', {}, badge('extension pending', 'amber')) : null), h('td', {}, storageBadges(f), protBadge(f)))),
         'Nothing matches - widen the search above, or nothing has been flagged.')), pager(+d.total, limit, off, (o) => { S.params.offset = o; C.refresh(); })),
     });
   };
   function openFlag(id) {
     C.openDrawer(`flag-${id}`, async () => {
-      const { flag: f, custody } = await api(`/evidence/${id}`);
+      const { flag: f, custody, chain } = await api(`/evidence/${id}`);
       return C.drawerShell(`Evidence flag #${f.id}`,
         section('Flag', flagFacts(f)),
         section('Actions', h('div', { class: 'actions' }, retentionButtons(f, ''), f.archive_status === 'archived' ? [h('button', { class: 'btn primary', onclick: () => playFlag(f) }, 'Play clip'), h('button', { class: 'btn', onclick: () => downloadFlag(f) }, 'Download')] : null,
           f.archive_status === 'failed' ? actionBtn('Retry archive', async () => { await api(`/evidence/${id}/retry-archive`, { method: 'POST', body: {} }); C.reloadDrawer(); }) : null,
           C.isAdmin() && f.status === 'active' ? h('button', { class: 'btn danger', onclick: () => C.formDialog({ title: 'Release evidence flag', sub: 'Ends the retention hold. The post is notified. A timed flag also releases itself when its date passes.', fields: [{ name: 'note', label: 'Reason (required)', type: 'textarea' }], submitLabel: 'Release', danger: true, submit: async (v) => { await api(`/evidence/${id}/release`, { method: 'POST', body: { note: v.note } }); C.reloadDrawer(); C.refresh(); } }) }, 'Release hold...') : null)),
-        section('Chain of custody', custody.map((x) => h('div', { class: 'item' }, h('b', {}, x.action), h('div', { class: 'muted' }, `${fmtTime(x.occurred_at)} - ${x.actor || 'system'}`)))));
+        section('Chain of custody (tamper-evident: every entry is chained to the one before it)', custodyList(chain)),
+        section('Activity log', custody.map((x) => h('div', { class: 'item' }, h('b', {}, x.action), h('div', { class: 'muted' }, `${fmtTime(x.occurred_at)} - ${x.actor || 'system'}`)))));
     });
   }
   C.openFlag = openFlag;
@@ -411,6 +413,38 @@
   // =========================================================================================
   // ---- checksum verdict + verify (re-hash the stored file) ----
   const checkChip = (f) => (f.checksum_check.state === 'mismatch' ? badge('CHECKSUM MISMATCH', 'red') : f.checksum_check.state === 'ok' ? badge('checksums match', 'green') : badge('not archived yet', 'grey'));
+  // ---- evidence protection: integrity badge, banner, tamper-evident chain of custody ----
+  const CUSTODY_TEXT = {
+
+      flagged: 'Flagged as evidence', sealed: 'Sealed', archived: 'Archived on CMS', archive_retry: 'Archive retried', local_copy_saved: 'Copy saved at the post',
+      view_granted: 'Viewed', download_granted: 'Downloaded', verified: 'Integrity verified', verify_failed: 'Integrity check FAILED', tamper_detected: 'TAMPERING detected',
+      missing_detected: 'MISSING copy detected', repaired: 'Damaged copy restored', seal_broken: 'SEAL BROKEN', extension_requested: 'Longer retention asked for',
+      extension_approved: 'Longer retention approved', extension_rejected: 'Longer retention rejected', extended: 'Retention extended', released: 'Released',
+      expired: 'Retention ended', purged: 'Removed after the grace period', delete_blocked: 'Deletion attempt BLOCKED' };
+  const CUSTODY_RED = new Set(['tamper_detected', 'missing_detected', 'seal_broken', 'verify_failed', 'delete_blocked']);
+  const INTEG = { ok: ['protected', 'green'], unchecked: ['sealed - not checked yet', 'grey'], repaired: ['restored after damage', 'amber'], tampered: ['ALTERED', 'red'], missing: ['COPY MISSING', 'red'], seal_broken: ['SEAL BROKEN', 'red'] };
+  const protBadge = (f) => {
+    const worst = (a, b) => ['tampered', 'missing', 'seal_broken', 'repaired', 'unchecked', 'ok'].find((s) => s === a || s === b);
+    const s = worst(f.integrity_status || 'unchecked', f.local_integrity_status || 'unchecked');
+    const [t, c] = INTEG[s] || INTEG.unchecked;
+    return h('div', { title: f.integrity_detail || f.local_integrity_detail || 'The delivered file and the archive copy are re-checked against the sealed checksum every few minutes' }, badge(t, c));
+  };
+  const custodyDetail = (d) => Object.entries(d || {}).filter(([, v]) => v != null && v !== '').slice(0, 5).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${typeof v === 'object' ? JSON.stringify(v) : String(v).length > 40 ? String(v).slice(0, 12) + '...' : v}`).join(' - ');
+  const custodyList = (chain) => (chain && chain.length ? h('div', { class: 'tl' }, chain.map((x) => h('div', { class: `item ${CUSTODY_RED.has(x.action) ? 'bad' : ''}` },
+    h('b', {}, CUSTODY_TEXT[x.action] || x.action), ' ', h('span', { class: 'muted' }, `#${x.seq} - ${x.side === 'rpf' ? 'post' : x.side === 'cms' ? 'CMS' : 'system'}`),
+    h('div', { class: 'muted' }, `${fmtTime(x.at)} - ${x.actor_name || 'system'}`), custodyDetail(x.detail) ? h('div', { class: 'muted small' }, custodyDetail(x.detail)) : null))) : h('div', { class: 'muted' }, 'Nothing recorded yet.'));
+  const protBlock = (f) => h('div', {}, protBadge(f),
+    h('div', { class: 'muted' }, `${f.sealed ? 'sealed (signed)' : 'not sealed'} - last checked ${f.integrity_checked_at ? ago(f.integrity_checked_at) : 'never'}`),
+    f.integrity_detail && !['ok', 'unchecked'].includes(f.integrity_status) ? h('div', { class: 'warnline' }, f.integrity_detail) : null,
+    f.local_integrity_status && !['ok', 'unchecked'].includes(f.local_integrity_status) ? h('div', { class: 'warnline' }, `Post's copy: ${f.local_integrity_detail || f.local_integrity_status}`) : null);
+  const protBanner = (d) => {
+    const bad = d.problems + d.local_problems; const chainBad = !d.chain.ok;
+    return h('div', { class: `note ${bad || chainBad ? 'bad' : ''}`, style: bad || chainBad ? 'border-color:var(--red);background:var(--red-soft)' : '' },
+      C.ic('shield', 14), ' ', h('b', {}, 'Evidence protection: '),
+      bad || chainBad ? h('span', { style: 'color:var(--red);font-weight:600' }, [bad ? `${bad} flag(s) failed an integrity check` : null, chainBad ? 'the chain of custody was tampered with' : null].filter(Boolean).join(' - ')) : `${d.total} flag(s) sealed and checked, all intact`,
+      h('span', { class: 'muted' }, ` - chain of custody ${d.chain.ok ? 'intact' : 'BROKEN'} (${d.chain.entries} entries) - last check ${d.last_checked_at ? ago(d.last_checked_at) : 'not yet'}${d.sealing ? '' : ' - seals are off (no key)'}`),
+      C.isAdmin() ? h('button', { class: 'btn sm', style: 'margin-left:10px', onclick: async () => { toast('Checking every evidence copy...'); try { const r = await api('/evidence-integrity/run', { method: 'POST', body: {} }); toast(r.text || 'Done'); } catch (e) { toast(e.message); } C.refresh(); } }, C.ic('shield', 13), 'Run integrity audit') : null);
+  };
   const checkLines = (f) => h('div', { class: 'chk' }, f.checksum_check.lines.map((l) => h('div', { class: `cl ${l.ok === true ? 'ok' : l.ok === false ? 'bad' : 'info'}` }, C.ic(l.ok === true ? 'check' : l.ok === false ? 'x' : 'eye', 13), ' ', l.text)));
   function verifyDialog(f) {
     api(`/evidence/${f.id}/verify`, { method: 'POST', body: {} }).then((r) => {
