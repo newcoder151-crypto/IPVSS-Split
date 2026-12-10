@@ -213,13 +213,19 @@ router.use(
 // labels its transfer the way the CMS will name the footage. A unit gets ALL its waiting commands at once - one per camera
 // of a train request - the moment it connects.
 async function waitingCommands(nvrId, markSent) {
+  // a settings change that waited longer than the operator allowed is withdrawn instead of being applied late
+  await pool.query(
+    `UPDATE nvr_command SET status='cancelled', completed_at=now(), result='{"error":"expired before the unit connected"}'::jsonb
+      WHERE nvr_id=$1 AND status IN ('queued','sent') AND payload ? 'expires_at' AND (payload->>'expires_at')::timestamptz < now()`,
+    [nvrId],
+  );
   if (markSent)
     await pool.query(
       `UPDATE nvr_command SET status='sent', sent_at=now() WHERE nvr_id=$1 AND status='queued'`,
       [nvrId],
     );
   const { rows } = await pool.query(
-    `SELECT m.id, m.kind, m.camera_id, m.window_start, m.window_end, m.request_id, m.train_request_id, m.status,
+    `SELECT m.id, m.kind, m.camera_id, m.window_start, m.window_end, m.request_id, m.train_request_id, m.status, m.payload, m.batch_ref,
             n.train_no, COALESCE(n.unit_no, n.id) AS unit_no, COALESCE(c.mnvr_camera_id, c.id) AS camera_no, c.name AS camera_name, c.mnvr_camera_id
        FROM nvr_command m
        JOIN nvr_unit n ON n.id = m.nvr_id
@@ -536,6 +542,14 @@ router.get(
   wrap(async (req, res) => res.json(await waitingCommands(req.nvr.id, true))),
 );
 
+/** The detailed result a settings command may send (a list of operations with their outcome, or the answers of a read): bounded in size. */
+function cmdResult(body) {
+  const r = body && body.result;
+  if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+  const json = JSON.stringify(r);
+  return json.length > 900000 ? { truncated: true, ok: r.ok, failed: r.failed } : r;
+}
+
 async function loadCommand(req) {
   const { rows } = await pool.query(
     `SELECT id, request_id, status FROM nvr_command WHERE id = $1 AND nvr_id = $2`,
@@ -566,9 +580,10 @@ router.post(
       req.body && typeof req.body.note === "string"
         ? req.body.note.slice(0, 300)
         : undefined; // why the unit found nothing / only part
+    const detail = cmdResult(req.body);   // settings commands report what each operation did
     await pool.query(
       `UPDATE nvr_command SET status='done', completed_at=now(), result=$2 WHERE id=$1 AND status IN ('queued','sent','acked')`,
-      [c.id, JSON.stringify({ missing, ...(note ? { note } : {}) })],
+      [c.id, JSON.stringify(detail || { missing, ...(note ? { note } : {}) })],
     );
     if (c.request_id)
       await reqs
@@ -585,9 +600,10 @@ router.post(
       0,
       300,
     );
+    const detail = cmdResult(req.body);
     await pool.query(
       `UPDATE nvr_command SET status='failed', completed_at=now(), result=$2 WHERE id=$1 AND status IN ('queued','sent','acked')`,
-      [c.id, JSON.stringify({ error })],
+      [c.id, JSON.stringify({ error, ...(detail || {}) })],
     );
     if (c.request_id)
       await reqs

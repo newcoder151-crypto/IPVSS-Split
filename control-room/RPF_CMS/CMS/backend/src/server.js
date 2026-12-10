@@ -31,6 +31,9 @@ function buildApp() {
     next();
   });
 
+  // remote VMS access: the unit's answers are raw bytes, so this is mounted before the JSON parser
+  app.use("/nvr/v1/tunnel", require("./routes/tunnel"));
+
   app.use(express.json({ limit: "1mb" }));
 
   app.use((req, res, next) => {
@@ -228,6 +231,7 @@ async function main() {
     jobs.stop();
     live.stop();
     require("./services/directory").stop();
+    require("./services/vmsProxy").stopAll().catch(() => {});
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();
   };

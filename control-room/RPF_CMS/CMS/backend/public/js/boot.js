@@ -3,11 +3,11 @@
   'use strict';
   const C = window.C; const { h, S, api } = C;
 
-  const NAV_ICON = { dashboard: 'gauge', queue: 'bell', alerts: 'alert', incidents: 'folder', map: 'map', requests: 'upload', footage: 'film', evidence: 'flag', fleet: 'train', segments: 'db', registry: 'pin', cluster: 'hard', users: 'users', retention: 'clock', settings: 'cog', notify: 'bell', jobs: 'activity', audit: 'clip', lab: 'flask' };
+  const NAV_ICON = { dashboard: 'gauge', queue: 'bell', alerts: 'alert', incidents: 'folder', map: 'map', requests: 'upload', footage: 'film', evidence: 'flag', fleet: 'train', remote: 'cog', segments: 'db', registry: 'pin', cluster: 'hard', users: 'users', retention: 'clock', settings: 'cog', notify: 'bell', jobs: 'activity', audit: 'clip', lab: 'flask' };
   const NAV = [
     ['Operations', [['dashboard', 'Control room'], ['queue', 'Alert queue', 'queue'], ['alerts', 'Alerts', 'unacked'], ['incidents', 'Incidents'], ['map', 'Live map']]],
     ['Footage', [['requests', 'Footage requests', 'decide'], ['footage', 'Delivered footage'], ['evidence', 'Evidence', 'archive_failed'], ['retention', 'Retention register', 'ext_pending']]],
-    ['Fleet', [['fleet', 'M-NVR fleet']]],
+    ['Fleet', [['fleet', 'M-NVR fleet'], ['remote', 'Remote settings & VMS']]],
     ['Administration', [['registry', 'Zones & posts'], ['cluster', 'Cluster', 'cluster_down'], ['users', 'Users', null, 'admin'], ['settings', 'Settings', null, 'admin'], ['notify', 'E-mail & SMS', null, 'admin'], ['audit', 'Audit trail']]],
   ];
   const visible = ([id, , , need]) => !need || (need === 'dev' ? !!(S.me && S.me.dev_tools) : C.isAdmin());

@@ -493,6 +493,8 @@
             { class: "actions mt" },
             cmd("ping"),
             cmd("sync_clock"),
+            h("button", { class: "btn sm", title: "Open this M-NVR's VMS through the CMS", onclick: () => C.openVms(id) }, "Open VMS"),
+            C.isAdmin() ? h("button", { class: "btn sm", title: "Change this M-NVR's settings from the CMS", onclick: () => C.remoteFor(n) }, "Change settings") : null,
             C.isAdmin()
               ? h(
                   "button",
