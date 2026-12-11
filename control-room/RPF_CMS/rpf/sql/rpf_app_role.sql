@@ -34,7 +34,7 @@ GRANT USAGE ON SCHEMA public TO rpf_app;
 GRANT SELECT ON
     zone, rpf_post, users, nvr_unit, camera,
     alert, alert_delivery, alert_history, incident,
-    video_request, video_access_grant, delivered_footage, evidence_flag,
+    video_request, video_access_grant, delivered_footage, evidence_flag, video_segment,
     audit_log, notification,
     train_request
 TO rpf_app;

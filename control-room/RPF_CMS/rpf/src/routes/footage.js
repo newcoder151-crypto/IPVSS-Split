@@ -1,6 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const { pool, withTransaction } = require("../db");
+const seals = require("../services/sealService");
 const config = require("../config");
 const { FOOTAGE_SELECT } = require("../services/requests");
 const {
@@ -69,7 +70,7 @@ router.get(
     likeSql(where, params, q.q, [
       "f.id",
       "f.video_request_id",
-      "f.sha256",
+      "(SELECT string_agg(sg.seal->>'sha256', ' ') FROM footage_segments(f.id) fs JOIN video_segment sg ON sg.id = fs.segment_id)",
       "f.file_name",
       "c.name",
       "n.name",
@@ -90,7 +91,7 @@ router.get(
       params,
     );
     res.json(
-      rows.map((f) => ({ ...f, playable: playableInBrowser(f.format) })),
+      (await seals.attachTo(pool, rows, "id")).map((f) => ({ ...f, playable: playableInBrowser(f.format) })),
     );
   }),
 );

@@ -28,7 +28,9 @@
   const TOKEN_KEY = "rpf_token";
   const loadToken = () => {
     try {
-      return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+      return (
+        localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY)
+      );
     } catch (_) {
       return null;
     }
@@ -76,7 +78,10 @@
   // ---------- api ------------------------------------------------------------
   const jwtIat = (t) => {
     try {
-      return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).iat || 0;
+      return (
+        JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))
+          .iat || 0
+      );
     } catch (_) {
       return 0;
     }
@@ -121,7 +126,8 @@
     if (Array.isArray(x)) x.forEach(tidyNames);
     else if (x && typeof x === "object")
       for (const k of Object.keys(x)) {
-        if ((k === "nvr_name" || k === "name") && typeof x[k] === "string") x[k] = x[k].replace(REMOVED_TAG, "");
+        if ((k === "nvr_name" || k === "name") && typeof x[k] === "string")
+          x[k] = x[k].replace(REMOVED_TAG, "");
         else if (x[k] && typeof x[k] === "object") tidyNames(x[k]);
       }
     return x;
@@ -1060,76 +1066,74 @@
         onclick: () => requestForm({}),
       }),
     );
-    document
-      .getElementById("app")
-      .replaceChildren(
+    document.getElementById("app").replaceChildren(
+      h(
+        "header",
+        { class: "topbar" },
         h(
-          "header",
-          { class: "topbar" },
+          "span",
+          { class: "brand" },
+          ic("shield", 18),
+          S.me.post_name,
           h(
-            "span",
-            { class: "brand" },
-            ic("shield", 18),
-            S.me.post_name,
-            h(
-              "small",
-              { title: "build" },
-              S.cfg && S.cfg.version ? `v${S.cfg.version}` : "",
-            ),
+            "small",
+            { title: "build" },
+            S.cfg && S.cfg.version ? `v${S.cfg.version}` : "",
           ),
-          quick,
-          h("span", { class: "who" }, `${S.me.username} - ${S.me.zone_name}`),
-          h(
-            "span",
-            { class: "live-dot", id: "live-dot", title: "Connecting..." },
-            h("i", {}),
-            h("span", {}, "Connecting"),
-          ),
-          themeButton(),
-          h(
-            "div",
-            { class: "bell-wrap" },
-            h(
-              "button",
-              {
-                class: "bell iconbtn",
-                id: "bell",
-                title:
-                  "Notices from CMS (footage ready, requests decided, evidence archived)",
-                onclick: toggleNotifications,
-              },
-              ic("bell", 17),
-              h("span", { class: "pill hidden", id: "bell-pill" }),
-            ),
-            h("div", { class: "notif hidden", id: "notif-box" }),
-          ),
-          h(
-            "button",
-            {
-              class: "sound-btn",
-              id: "sound-btn",
-              onclick: toggleSound,
-              title: "Soft chime with pop-up notices",
-            },
-            soundOn() ? "Sound: on" : "Sound: off",
-          ),
-          h(
-            "button",
-            { onclick: accountDialog, title: "Change password" },
-            "Account",
-          ),
-          h(
-            "button",
-            {
-              onclick: registerAnotherPost,
-              title: "Register a new Thana / Post",
-            },
-            "Register post",
-          ),
-          h("button", { onclick: () => logout() }, "Sign out"),
         ),
-        ...[tabs, h("main", { id: "main" }), h("div", { id: "drawer-root" })],
-      );
+        quick,
+        h("span", { class: "who" }, `${S.me.username} - ${S.me.zone_name}`),
+        h(
+          "span",
+          { class: "live-dot", id: "live-dot", title: "Connecting..." },
+          h("i", {}),
+          h("span", {}, "Connecting"),
+        ),
+        themeButton(),
+        h(
+          "div",
+          { class: "bell-wrap" },
+          h(
+            "button",
+            {
+              class: "bell iconbtn",
+              id: "bell",
+              title:
+                "Notices from CMS (footage ready, requests decided, evidence archived)",
+              onclick: toggleNotifications,
+            },
+            ic("bell", 17),
+            h("span", { class: "pill hidden", id: "bell-pill" }),
+          ),
+          h("div", { class: "notif hidden", id: "notif-box" }),
+        ),
+        h(
+          "button",
+          {
+            class: "sound-btn",
+            id: "sound-btn",
+            onclick: toggleSound,
+            title: "Soft chime with pop-up notices",
+          },
+          soundOn() ? "Sound: on" : "Sound: off",
+        ),
+        h(
+          "button",
+          { onclick: accountDialog, title: "Change password" },
+          "Account",
+        ),
+        h(
+          "button",
+          {
+            onclick: registerAnotherPost,
+            title: "Register a new Thana / Post",
+          },
+          "Register post",
+        ),
+        h("button", { onclick: () => logout() }, "Sign out"),
+      ),
+      ...[tabs, h("main", { id: "main" }), h("div", { id: "drawer-root" })],
+    );
   }
   function go(view) {
     S.view = view;
@@ -1653,7 +1657,12 @@
         ],
         (i, v) => i.status === v,
         {
-          of: (v) => (v === "closed" ? "closed" : v === "open" || v === "under_review" ? "active" : null),
+          of: (v) =>
+            v === "closed"
+              ? "closed"
+              : v === "open" || v === "under_review"
+                ? "active"
+                : null,
           cur: () => S.incState,
           go: (id) => (S.incState = id),
         },
@@ -1725,7 +1734,8 @@
   };
   const trainOf = (f) =>
     f.train_no ? `Train ${f.train_no}` : "No train number";
-  const unitOf = (f) => `${trainOf(f)} - M-NVR ${pad2(f.unit_no)}${f.mnvr_uid ? ` (${f.mnvr_uid})` : ""}`;
+  const unitOf = (f) =>
+    `${trainOf(f)} - M-NVR ${pad2(f.unit_no)}${f.mnvr_uid ? ` (${f.mnvr_uid})` : ""}`;
   const camOf = (f) =>
     `${unitOf(f)} - C${pad2(f.camera_no)} ${f.camera_name || ""}`.trim();
   const SUB_GROUPS = [
@@ -1887,10 +1897,17 @@
   };
 
   // ---------- search by DATE and TRAIN NUMBER (done by the server, so it covers everything, not just the rows on screen) ----------
-  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const ymd = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const srvState = (name) => {
     const st = (S.f[name] = S.f[name] || {});
-    return (st.srv = st.srv || { from: "", to: "", train: "", mnvr: "", by: "" });
+    return (st.srv = st.srv || {
+      from: "",
+      to: "",
+      train: "",
+      mnvr: "",
+      by: "",
+    });
   };
   /** Query-string parts for /api/footage and /api/flags. The browser turns the officer's calendar days into exact timestamps. */
   function srvParams(name) {
@@ -1900,7 +1917,9 @@
     if (a && b && a > b) [a, b] = [b, a];
     return {
       from: a ? a.toISOString() : "",
-      to: b ? new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).toISOString() : "", // the "to" day is included
+      to: b
+        ? new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).toISOString()
+        : "", // the "to" day is included
       train_no: s.train.trim(),
       mnvr: (s.mnvr || "").trim(),
       date_by: s.by || "",
@@ -1912,7 +1931,12 @@
    */
   function searchBar(name, { trains, by }) {
     const s = srvState(name);
-    const active = !!(s.from || s.to || s.train.trim() || (s.mnvr || "").trim());
+    const active = !!(
+      s.from ||
+      s.to ||
+      s.train.trim() ||
+      (s.mnvr || "").trim()
+    );
     const dateIn = (key, text) =>
       h(
         "label",
@@ -1982,7 +2006,8 @@
             autocomplete: "off",
             placeholder: "id, no. or name",
             "aria-label": "M-NVR id, number or name",
-            title: "The M-NVR's unique id (M-3F9A2C-0007), its number in the train (7 or M07) or part of its name",
+            title:
+              "The M-NVR's unique id (M-3F9A2C-0007), its number in the train (7 or M07) or part of its name",
             value: s.mnvr || "",
             onchange: (e) => {
               s.mnvr = e.target.value;
@@ -2018,13 +2043,25 @@
                   if (s.from || s.to) refresh();
                 },
               },
-              by.map(([v, t]) => h("option", { value: v, selected: v === (s.by || by[0][0]) }, t)),
+              by.map(([v, t]) =>
+                h(
+                  "option",
+                  { value: v, selected: v === (s.by || by[0][0]) },
+                  t,
+                ),
+              ),
             ),
           )
         : null,
       dateIn("from", "From date"),
       dateIn("to", "To date"),
-      h("div", { class: "quick" }, quick("Today", 0), quick("7 days", 6), quick("30 days", 29)),
+      h(
+        "div",
+        { class: "quick" },
+        quick("Today", 0),
+        quick("7 days", 6),
+        quick("30 days", 29),
+      ),
       active
         ? h(
             "button",
@@ -2056,7 +2093,10 @@
       : null;
   let mnvrList = []; // the M-NVR choices of the search bars (filled together with the train choices)
   const trainChoices = async () => {
-    const [t, m] = await Promise.all([api("/api/footage/trains").catch(() => []), api("/api/footage/mnvrs").catch(() => [])]);
+    const [t, m] = await Promise.all([
+      api("/api/footage/trains").catch(() => []),
+      api("/api/footage/mnvrs").catch(() => []),
+    ]);
     mnvrList = m;
     return t;
   };
@@ -2119,6 +2159,111 @@
       ),
     );
   }
+  /**
+   * Video integrity: the M-NVR's signed seal of every recorded segment - shown wherever a checksum used to be.
+   * i = the `integrity` object the server attaches to a recording: { state, text, hash, hash_kind, count, sealed, segments:[...], key_ids }.
+   */
+  const integrity = (() => {
+    const T = {
+      verified: ["integrity verified", "green"],
+      partial: ["partly sealed", "amber"],
+      unsealed: ["not sealed", "grey"],
+      bad: ["INTEGRITY FAILED", "red"],
+      unknown: ["no seal data", "grey"],
+    };
+    const SEG = {
+      verified: ["verified", "green"],
+      unsealed: ["not sealed", "grey"],
+      altered: ["ALTERED", "red"],
+      invalid: ["INVALID SEAL", "red"],
+      chain_broken: ["CHAIN BROKEN", "red"],
+    };
+    const chip = (i) => {
+      const [t, c] = T[(i && i.state) || "unknown"] || T.unknown;
+      return h("span", { title: (i && i.text) || "" }, badge(t, c));
+    };
+    const hashLine = (i, full) =>
+      i && i.hash ? shaLine("", i.hash, full) : null;
+    const segRow = (v) => {
+      const [t, c] = SEG[v.status] || SEG.unsealed;
+      return h(
+        "div",
+        { class: "shaline" },
+        h(
+          "span",
+          { class: "muted" },
+          v.seq != null ? `#${v.seq} ${v.file || ""}` : "not sealed",
+        ),
+        " ",
+        badge(t, c),
+        v.sha256
+          ? [
+              h(
+                "code",
+                { class: "mono short", title: v.sha256 },
+                `${v.sha256.slice(0, 10)}...${v.sha256.slice(-6)}`,
+              ),
+              h(
+                "button",
+                {
+                  class: "btn sm",
+                  type: "button",
+                  title: "Copy the sealed SHA-256 of this segment",
+                  onclick: (e) => {
+                    e.stopPropagation();
+                    copyText(v.sha256);
+                  },
+                },
+                "Copy",
+              ),
+            ]
+          : null,
+        v.problems &&
+          v.problems.length &&
+          v.status !== "verified" &&
+          v.status !== "unsealed"
+          ? h("div", { class: "muted" }, v.problems.join("; "))
+          : null,
+      );
+    };
+    /** For lists and tables: the state and the (short) integrity hash. */
+    const compact = (i) =>
+      h(
+        "div",
+        { class: "integ" },
+        chip(i),
+        hashLine(i, false),
+        i && !i.hash && i.state === "bad"
+          ? h("div", { class: "muted" }, i.text)
+          : null,
+      );
+    /** For a recording's own page: state, the full hash, every sealed segment. */
+    const full = (i) => {
+      if (!i) return h("span", { class: "muted" }, "-");
+      return h(
+        "div",
+        { class: "integ" },
+        chip(i),
+        i.state === "bad" ? h("div", { class: "muted" }, i.text) : null,
+        hashLine(i, true),
+        i.warnings && i.warnings.length
+          ? h("div", { class: "muted" }, i.warnings.join("; "))
+          : null,
+        i.segments &&
+          (i.segments.length > 1 ||
+            i.segments.some((v) => v.status !== "verified"))
+          ? h(
+              "details",
+              {},
+              h("summary", {}, `${i.count} segment${i.count === 1 ? "" : "s"}`),
+              i.segments.map(segRow),
+            )
+          : null,
+      );
+    };
+    const text = (i) => (i && i.hash ? i.hash : "");
+    return { chip, compact, full, text };
+  })();
   function extStatus(f) {
     if (f.ext_status === "pending")
       return [
@@ -2132,7 +2277,9 @@
     if (f.ext_status === "rejected")
       return [
         badge("extension rejected", "red"),
-        f.ext_decision_note ? h("div", { class: "muted" }, f.ext_decision_note) : null,
+        f.ext_decision_note
+          ? h("div", { class: "muted" }, f.ext_decision_note)
+          : null,
       ];
     if (f.ext_status === "approved")
       return [
@@ -2146,8 +2293,12 @@
       const s = v == null ? "" : String(v);
       return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const text = "\ufeff" + [header, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+    const text =
+      "\ufeff" +
+      [header, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");
+    const url = URL.createObjectURL(
+      new Blob([text], { type: "text/csv;charset=utf-8" }),
+    );
     const a = h("a", { href: url, download: filename });
     document.body.append(a);
     a.click();
@@ -2158,23 +2309,70 @@
   function exportRetention(rows) {
     downloadCsv(
       `retention-register-${new Date().toISOString().slice(0, 10)}.csv`,
-      ["Flag", "Incident", "Train", "Unit", "Camera", "Recorded from", "Recorded to", "Section from", "Section to", "Format", "Size (bytes)", "Retention", "Kept until", "Days left", "Stored", "SHA-256 CMS archive copy", "SHA-256 local copy", "SHA-256 delivered file", "Flagged by", "Flagged at", "Justification", "Extension", "Extension asked until", "Extension note"],
+      [
+        "Flag",
+        "Incident",
+        "Train",
+        "Unit",
+        "Camera",
+        "Recorded from",
+        "Recorded to",
+        "Section from",
+        "Section to",
+        "Format",
+        "Size (bytes)",
+        "Retention",
+        "Kept until",
+        "Days left",
+        "Stored",
+        "Video integrity hash (M-NVR seal)",
+        "Integrity state",
+        "Segments sealed",
+        "Flagged by",
+        "Flagged at",
+        "Justification",
+        "Extension",
+        "Extension asked until",
+        "Extension note",
+      ],
       rows.map((f) => [
-        f.id, f.incident_id || "", trainOf(f), unitOf(f), `C${pad2(f.camera_no)} ${f.camera_name || ""}`.trim(),
-        iso(f.footage_start || f.window_start), iso(f.footage_end || f.window_end), iso(f.section_from), iso(f.section_to),
-        f.format, f.archive_size_bytes || f.local_size_bytes || f.file_size_bytes || "",
-        f.retention === "permanent" ? "for life" : "timed", f.retention === "permanent" ? "" : iso(f.retain_to),
+        f.id,
+        f.incident_id || "",
+        trainOf(f),
+        unitOf(f),
+        `C${pad2(f.camera_no)} ${f.camera_name || ""}`.trim(),
+        iso(f.footage_start || f.window_start),
+        iso(f.footage_end || f.window_end),
+        iso(f.section_from),
+        iso(f.section_to),
+        f.format,
+        f.archive_size_bytes || f.local_size_bytes || f.file_size_bytes || "",
+        f.retention === "permanent" ? "for life" : "timed",
+        f.retention === "permanent" ? "" : iso(f.retain_to),
         f.retention === "permanent" ? "" : f.days_left,
-        f.storage, f.archive_sha256 || "", f.local_sha256 || "", f.footage_sha256 || "",
-        f.flagged_by_username, iso(f.flagged_at), f.justification,
-        f.ext_status || "", f.ext_status === "pending" ? (f.ext_retention === "permanent" ? "for life" : iso(f.ext_retain_to)) : "", f.ext_decision_note || "",
+        f.storage,
+        integrity.text(f.integrity),
+        f.integrity ? f.integrity.state : "",
+        f.integrity ? `${f.integrity.sealed}/${f.integrity.count}` : "",
+        f.flagged_by_username,
+        iso(f.flagged_at),
+        f.justification,
+        f.ext_status || "",
+        f.ext_status === "pending"
+          ? f.ext_retention === "permanent"
+            ? "for life"
+            : iso(f.ext_retain_to)
+          : "",
+        f.ext_decision_note || "",
       ]),
     );
   }
 
   // ---------- ask CMS for a LONGER retention ---------------------------------------------------------------------------------------
   const canExtend = (f) =>
-    f.status === "active" && f.retention === "timed" && f.ext_status !== "pending";
+    f.status === "active" &&
+    f.retention === "timed" &&
+    f.ext_status !== "pending";
   function extendDialog(f, onDone) {
     const cur = new Date(f.retain_to);
     const mode = h(
@@ -2186,19 +2384,35 @@
     );
     const days = h("input", { type: "number", min: 1, step: 1, value: 30 });
     const dateIn = h("input", { type: "date" });
-    const daysWrap = h("div", {}, h("label", {}, "Number of days to add"), days);
-    const dateWrap = h("div", { class: "hidden" }, h("label", {}, "Keep until (this day included)"), dateIn);
+    const daysWrap = h(
+      "div",
+      {},
+      h("label", {}, "Number of days to add"),
+      days,
+    );
+    const dateWrap = h(
+      "div",
+      { class: "hidden" },
+      h("label", {}, "Keep until (this day included)"),
+      dateIn,
+    );
     const preview = h("div", { class: "note" });
     const why = h("textarea", { name: "justification", maxlength: 2000 });
     const err = h("div", { class: "err" });
-    const save = h("button", { class: "btn primary", type: "submit" }, "Send request to CMS");
+    const save = h(
+      "button",
+      { class: "btn primary", type: "submit" },
+      "Send request to CMS",
+    );
     const cancel = h("button", { class: "btn", type: "button" }, "Cancel");
     const endOfDay = (v) => new Date(`${v}T23:59:59`);
     const newEnd = () => {
       if (mode.value === "permanent") return "permanent";
       if (mode.value === "days") {
         const n = Number(days.value);
-        return Number.isInteger(n) && n >= 1 ? new Date(cur.getTime() + n * 86400000) : null;
+        return Number.isInteger(n) && n >= 1
+          ? new Date(cur.getTime() + n * 86400000)
+          : null;
       }
       return dateIn.value ? endOfDay(dateIn.value) : null;
     };
@@ -2207,7 +2421,11 @@
       dateWrap.classList.toggle("hidden", mode.value !== "date");
       const e = newEnd();
       preview.textContent = `Now kept until ${fmtDate(cur)} (${f.days_left} day${f.days_left === 1 ? "" : "s"} left). ${
-        e === "permanent" ? "New: kept for life." : e ? `New end: ${fmtDate(e)}.` : "Choose the new end."
+        e === "permanent"
+          ? "New: kept for life."
+          : e
+            ? `New end: ${fmtDate(e)}.`
+            : "Choose the new end."
       }`;
     };
     for (const el of [mode, days, dateIn]) el.addEventListener("input", paint);
@@ -2257,25 +2475,102 @@
 
   // ---------- evidence protection: integrity badge, chain of custody ------------------------------------------------------------------
   const CUSTODY_TEXT = {
-
-      flagged: "Flagged as evidence", sealed: "Sealed", archived: "Archived on CMS", archive_retry: "Archive retried", local_copy_saved: "Copy saved at the post",
-      view_granted: "Viewed", download_granted: "Downloaded", verified: "Integrity verified", verify_failed: "Integrity check FAILED", tamper_detected: "TAMPERING detected",
-      missing_detected: "MISSING copy detected", repaired: "Damaged copy restored", seal_broken: "SEAL BROKEN", extension_requested: "Longer retention asked for",
-      extension_approved: "Longer retention approved", extension_rejected: "Longer retention rejected", extended: "Retention extended", released: "Released",
-      expired: "Retention ended", purged: "Removed after the grace period", delete_blocked: "Deletion attempt BLOCKED" };
-  const CUSTODY_RED = new Set(["tamper_detected", "missing_detected", "seal_broken", "verify_failed", "delete_blocked"]);
-  const INTEG = { ok: ["protected", "green"], unchecked: ["sealed - not checked yet", "grey"], repaired: ["restored after damage", "amber"], tampered: ["ALTERED", "red"], missing: ["COPY MISSING", "red"], seal_broken: ["SEAL BROKEN", "red"] };
-  const integOf = (f) => ["tampered", "missing", "seal_broken", "repaired", "unchecked", "ok"].find((s) => s === (f.integrity_status || "unchecked") || s === (f.local_integrity_status || "unchecked"));
+    flagged: "Flagged as evidence",
+    sealed: "Sealed",
+    archived: "Archived on CMS",
+    archive_retry: "Archive retried",
+    local_copy_saved: "Copy saved at the post",
+    view_granted: "Viewed",
+    download_granted: "Downloaded",
+    verified: "Integrity verified",
+    verify_failed: "Integrity check FAILED",
+    tamper_detected: "TAMPERING detected",
+    missing_detected: "MISSING copy detected",
+    repaired: "Damaged copy restored",
+    seal_broken: "SEAL BROKEN",
+    extension_requested: "Longer retention asked for",
+    extension_approved: "Longer retention approved",
+    extension_rejected: "Longer retention rejected",
+    extended: "Retention extended",
+    released: "Released",
+    expired: "Retention ended",
+    purged: "Removed after the grace period",
+    delete_blocked: "Deletion attempt BLOCKED",
+  };
+  const CUSTODY_RED = new Set([
+    "tamper_detected",
+    "missing_detected",
+    "seal_broken",
+    "verify_failed",
+    "delete_blocked",
+  ]);
+  const INTEG = {
+    ok: ["protected", "green"],
+    unchecked: ["sealed - not checked yet", "grey"],
+    repaired: ["restored after damage", "amber"],
+    tampered: ["ALTERED", "red"],
+    missing: ["COPY MISSING", "red"],
+    seal_broken: ["SEAL BROKEN", "red"],
+  };
+  const integOf = (f) =>
+    ["tampered", "missing", "seal_broken", "repaired", "unchecked", "ok"].find(
+      (s) =>
+        s === (f.integrity_status || "unchecked") ||
+        s === (f.local_integrity_status || "unchecked"),
+    );
   const protBadge = (f) => {
     const [t, c] = INTEG[integOf(f)] || INTEG.unchecked;
-    return h("div", { title: f.local_integrity_detail || f.integrity_detail || "Re-checked against the sealed checksum every few minutes" }, badge(t, c));
+    return h(
+      "div",
+      {
+        title:
+          f.local_integrity_detail ||
+          f.integrity_detail ||
+          "Re-checked against the sealed checksum every few minutes",
+      },
+      badge(t, c),
+    );
   };
-  const custodyDetail = (d) => Object.entries(d || {}).filter(([, v]) => v != null && v !== "").slice(0, 5).map(([k, v]) => `${k.replace(/_/g, " ")}: ${typeof v === "object" ? JSON.stringify(v) : String(v).length > 40 ? String(v).slice(0, 12) + "..." : v}`).join(" - ");
+  const custodyDetail = (d) =>
+    Object.entries(d || {})
+      .filter(([, v]) => v != null && v !== "")
+      .slice(0, 5)
+      .map(
+        ([k, v]) =>
+          `${k.replace(/_/g, " ")}: ${typeof v === "object" ? JSON.stringify(v) : String(v).length > 40 ? String(v).slice(0, 12) + "..." : v}`,
+      )
+      .join(" - ");
   const custodyList = (chain) =>
     chain && chain.length
-      ? h("div", { class: "tl" }, chain.map((x) => h("div", { class: `tev ${CUSTODY_RED.has(x.action) ? "bad" : ""}` },
-          h("div", { class: "tb" }, h("b", {}, CUSTODY_TEXT[x.action] || x.action), " ", h("span", { class: "muted" }, `#${x.seq} - ${x.side === "rpf" ? "post" : x.side === "cms" ? "CMS" : "system"}`),
-            custodyDetail(x.detail) ? h("div", { class: "tbody" }, custodyDetail(x.detail)) : null, h("div", { class: "muted tm" }, `${fmtTime(x.at)} - ${x.actor_name || "system"}`)))))
+      ? h(
+          "div",
+          { class: "tl" },
+          chain.map((x) =>
+            h(
+              "div",
+              { class: `tev ${CUSTODY_RED.has(x.action) ? "bad" : ""}` },
+              h(
+                "div",
+                { class: "tb" },
+                h("b", {}, CUSTODY_TEXT[x.action] || x.action),
+                " ",
+                h(
+                  "span",
+                  { class: "muted" },
+                  `#${x.seq} - ${x.side === "rpf" ? "post" : x.side === "cms" ? "CMS" : "system"}`,
+                ),
+                custodyDetail(x.detail)
+                  ? h("div", { class: "tbody" }, custodyDetail(x.detail))
+                  : null,
+                h(
+                  "div",
+                  { class: "muted tm" },
+                  `${fmtTime(x.at)} - ${x.actor_name || "system"}`,
+                ),
+              ),
+            ),
+          ),
+        )
       : h("div", { class: "muted" }, "Nothing recorded yet.");
 
   // ---------- checksum verdict + verify / repair ----------------------------------------------------------------------------------
@@ -2285,50 +2580,95 @@
       : f.checksum_check.state === "ok"
         ? badge("checksums match", "green")
         : badge("not archived yet", "grey");
-  const checkLines = (f) =>
-    h(
-      "div",
-      { class: "chk" },
-      f.checksum_check.lines.map((l) =>
-        h("div", { class: `cl ${l.ok === true ? "ok" : l.ok === false ? "bad" : "info"}` }, ic(l.ok === true ? "check" : l.ok === false ? "x" : "eye", 13), " ", l.text),
-      ),
-    );
+  const checkLines = (f) => {
+    const bad = f.checksum_check.lines.filter((l) => l.ok === false);
+    return bad.length
+      ? h(
+          "div",
+          { class: "chk" },
+          bad.map((l) =>
+            h("div", { class: "cl bad" }, ic("x", 13), " ", l.text),
+          ),
+        )
+      : null;
+  };
   /** Re-hash the copy saved at the post. If it differs from the CMS copy, offer to replace it with the CMS copy. */
   async function verifyFlag(f, repair) {
     let r;
     try {
-      r = await api(`/api/flags/${f.id}/verify`, { method: "POST", body: { repair: !!repair } });
+      r = await api(`/api/flags/${f.id}/verify`, {
+        method: "POST",
+        body: { repair: !!repair },
+      });
     } catch (ex) {
       toast(ex.message);
       return;
     }
-    const lines = h("div", { class: "chk" }, r.checks.map((l) => h("div", { class: `cl ${l.ok === true ? "ok" : l.ok === false ? "bad" : "info"}` }, ic(l.ok === true ? "check" : l.ok === false ? "x" : "eye", 13), " ", l.text)));
+    const lines = h(
+      "div",
+      { class: "chk" },
+      r.checks.map((l) =>
+        h(
+          "div",
+          {
+            class: `cl ${l.ok === true ? "ok" : l.ok === false ? "bad" : "info"}`,
+          },
+          ic(l.ok === true ? "check" : l.ok === false ? "x" : "eye", 13),
+          " ",
+          l.text,
+        ),
+      ),
+    );
     const { close } = dialog({
       title: `Checksum check - flag #${f.id}`,
-      sub: r.ok ? (r.repaired ? "Repaired. The result is written to the activity log." : "Passed. The result is written to the activity log.") : "FAILED. The result is written to the activity log.",
+      sub: r.ok
+        ? r.repaired
+          ? "Repaired. The result is written to the activity log."
+          : "Passed. The result is written to the activity log."
+        : "FAILED. The result is written to the activity log.",
       body: h(
         "div",
         {},
         lines,
-        r.actual ? h("div", { class: "muted mt" }, "SHA-256 of the copy at the post: ", shaLine("", r.actual, true)) : null,
         h(
           "div",
           { class: "foot" },
           !r.ok && f.archive_sha256 && f.section_start_s != null && !repair
-            ? btnI("hard", "Repair from the CMS copy", { class: "btn primary", onclick: () => { close(); verifyFlag(f, true); } })
+            ? btnI("hard", "Repair from the CMS copy", {
+                class: "btn primary",
+                onclick: () => {
+                  close();
+                  verifyFlag(f, true);
+                },
+              })
             : null,
-          h("button", { class: "btn", onclick: () => { close(); refresh(); } }, "Close"),
+          h(
+            "button",
+            {
+              class: "btn",
+              onclick: () => {
+                close();
+                refresh();
+              },
+            },
+            "Close",
+          ),
         ),
       ),
     });
   }
   async function verifyAll(rows) {
     const todo = rows.filter((f) => f.local_sha256);
-    toast(`Checking ${todo.length} copy${todo.length === 1 ? "" : "ies"} saved at the post...`);
+    toast(
+      `Checking ${todo.length} copy${todo.length === 1 ? "" : "ies"} saved at the post...`,
+    );
     const bad = [];
     for (const f of todo) {
       try {
-        const r = await api(`/api/flags/${f.id}/verify`, { method: "POST", body: {} });
+        const r = await api(`/api/flags/${f.id}/verify`, {
+          method: "POST",
+          body: {},
+        });
         if (!r.ok) bad.push([f, r]);
       } catch (ex) {
         bad.push([f, { checks: [{ ok: false, text: ex.message }] }]);
@@ -2341,7 +2681,16 @@
         "div",
         {},
         bad.map(([f, r]) =>
-          h("div", { class: "item" }, h("b", {}, `Flag #${f.id}`), " ", badge("FAILED", "red"), r.checks.filter((c) => c.ok === false).map((c) => h("div", { class: "muted" }, c.text))),
+          h(
+            "div",
+            { class: "item" },
+            h("b", {}, `Flag #${f.id}`),
+            " ",
+            badge("FAILED", "red"),
+            r.checks
+              .filter((c) => c.ok === false)
+              .map((c) => h("div", { class: "muted" }, c.text)),
+          ),
         ),
         h(
           "div",
@@ -2352,11 +2701,17 @@
                 onclick: async () => {
                   let fixed = 0;
                   for (const [f] of bad) {
-                    if (f.section_start_s == null || !f.archive_sha256) continue;
+                    if (f.section_start_s == null || !f.archive_sha256)
+                      continue;
                     try {
-                      const r = await api(`/api/flags/${f.id}/verify`, { method: "POST", body: { repair: true } });
+                      const r = await api(`/api/flags/${f.id}/verify`, {
+                        method: "POST",
+                        body: { repair: true },
+                      });
                       if (r.repaired) fixed++;
-                    } catch (_) { /* reported by the next check */ }
+                    } catch (_) {
+                      /* reported by the next check */
+                    }
                   }
                   close();
                   toast(`${fixed} cop${fixed === 1 ? "y" : "ies"} repaired`);
@@ -2364,7 +2719,17 @@
                 },
               })
             : null,
-          h("button", { class: "btn", onclick: () => { close(); refresh(); } }, "Close"),
+          h(
+            "button",
+            {
+              class: "btn",
+              onclick: () => {
+                close();
+                refresh();
+              },
+            },
+            "Close",
+          ),
         ),
       ),
     });
@@ -2372,59 +2737,169 @@
 
   /** Everything known about one retained recording - the days left, the checksums and the whole history. */
   function retentionDialog(f) {
-    const row = (k, v) => (v == null || v === "" ? null : [h("dt", {}, k), h("dd", {}, v)]);
+    const row = (k, v) =>
+      v == null || v === "" ? null : [h("dt", {}, k), h("dd", {}, v)];
     const hist = h("div", { class: "muted" }, "Loading history...");
     const chainBox = h("div", { class: "muted" }, "Loading...");
-    api(`/api/flags/${f.id}/custody`).then((c) => chainBox.replaceChildren(custodyList(c))).catch(() => chainBox.replaceChildren(h("div", { class: "muted" }, "The chain of custody is not available.")));
+    api(`/api/flags/${f.id}/custody`)
+      .then((c) => chainBox.replaceChildren(custodyList(c)))
+      .catch(() =>
+        chainBox.replaceChildren(
+          h(
+            "div",
+            { class: "muted" },
+            "The chain of custody is not available.",
+          ),
+        ),
+      );
     api(`/api/flags/${f.id}/history`)
       .then((ev) =>
         hist.replaceChildren(
-          h("div", { class: "tl" }, ev.map((e) => h("div", { class: `tev ${e.tone || ""}` }, h("i", { class: `td ${e.side}` }, ic(e.icon || "clock", 12)), h("div", { class: "tb" }, h("b", {}, e.title), e.body ? h("div", { class: "tbody" }, e.body) : null, h("div", { class: "muted tm" }, `${fmtTime(e.at)} - ${e.actor || "system"} `, h("span", { class: `sd ${e.side}` }, SIDE_TEXT[e.side])))))),
+          h(
+            "div",
+            { class: "tl" },
+            ev.map((e) =>
+              h(
+                "div",
+                { class: `tev ${e.tone || ""}` },
+                h("i", { class: `td ${e.side}` }, ic(e.icon || "clock", 12)),
+                h(
+                  "div",
+                  { class: "tb" },
+                  h("b", {}, e.title),
+                  e.body ? h("div", { class: "tbody" }, e.body) : null,
+                  h(
+                    "div",
+                    { class: "muted tm" },
+                    `${fmtTime(e.at)} - ${e.actor || "system"} `,
+                    h("span", { class: `sd ${e.side}` }, SIDE_TEXT[e.side]),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       )
-      .catch(() => hist.replaceChildren(h("div", { class: "muted" }, "History is not available.")));
+      .catch(() =>
+        hist.replaceChildren(
+          h("div", { class: "muted" }, "History is not available."),
+        ),
+      );
     const body = h(
       "div",
       {},
       h(
         "dl",
         { class: "kv" },
-        row("Flag", `#${f.id}${f.incident_id ? ` - incident #${f.incident_id}` : ""}`),
+        row(
+          "Flag",
+          `#${f.id}${f.incident_id ? ` - incident #${f.incident_id}` : ""}`,
+        ),
         row("Train / unit / camera", camOf(f)),
-        row("Recorded", `${fmtTime(f.footage_start || f.window_start)} to ${fmtTime(f.footage_end || f.window_end)}`),
-        row("Section kept", f.section_start_s != null ? `${fmtDur(f.section_start_s)} - ${fmtDur(f.section_end_s)} (${fmtTime(f.section_from)} to ${fmtTime(f.section_to)})` : "whole file"),
-        row("Format / size", `${f.format}, ${fmtSize(f.archive_size_bytes || f.local_size_bytes || f.file_size_bytes || 0)}${f.duration_s ? `, ${fmtDur(f.duration_s)}` : ""}`),
+        row(
+          "Recorded",
+          `${fmtTime(f.footage_start || f.window_start)} to ${fmtTime(f.footage_end || f.window_end)}`,
+        ),
+        row(
+          "Section kept",
+          f.section_start_s != null
+            ? `${fmtDur(f.section_start_s)} - ${fmtDur(f.section_end_s)} (${fmtTime(f.section_from)} to ${fmtTime(f.section_to)})`
+            : "whole file",
+        ),
+        row(
+          "Format / size",
+          `${f.format}, ${fmtSize(f.archive_size_bytes || f.local_size_bytes || f.file_size_bytes || 0)}${f.duration_s ? `, ${fmtDur(f.duration_s)}` : ""}`,
+        ),
         row("Kept since", fmtTime(f.retain_from)),
         row("Kept", [`${endText(f)} `, keptChip(f)]),
         row("Stored", copyBadges(f)),
         row("Flagged", `${fmtTime(f.flagged_at)} by ${f.flagged_by_username}`),
         row("Justification", f.justification),
-        f.ext_status ? row("Longer retention", [extStatus(f), f.ext_justification ? h("div", { class: "muted" }, `Reason given: ${f.ext_justification}`) : null, f.ext_decided_by_username ? h("div", { class: "muted" }, `Decided by ${f.ext_decided_by_username}, ${fmtTime(f.ext_decided_at)}`) : null]) : null,
+        f.ext_status
+          ? row("Longer retention", [
+              extStatus(f),
+              f.ext_justification
+                ? h(
+                    "div",
+                    { class: "muted" },
+                    `Reason given: ${f.ext_justification}`,
+                  )
+                : null,
+              f.ext_decided_by_username
+                ? h(
+                    "div",
+                    { class: "muted" },
+                    `Decided by ${f.ext_decided_by_username}, ${fmtTime(f.ext_decided_at)}`,
+                  )
+                : null,
+            ])
+          : null,
       ),
       h(
         "div",
         { class: "shablock" },
-        h("h3", {}, "SHA-256 checksums"),
+        h("h3", {}, "Video integrity"),
+        integrity.full(f.integrity),
+        h("h3", {}, "Checksum check"),
         h("div", {}, checkChip(f), checkLines(f)),
-        shaLine("Delivered recording (whole file)", f.footage_sha256, true),
-        shaLine(f.section_start_s == null || f.copy_kind === "whole" ? "CMS copy" : "CMS copy (the section)", f.archive_sha256, true) || h("div", { class: "muted" }, "No CMS archive copy yet"),
-        shaLine(f.section_start_s == null || f.copy_kind === "whole" ? "Copy at this post" : "Copy at this post (the section)", f.local_sha256, true),
       ),
-      h("div", { class: "shablock" }, h("h3", {}, "Protection"), protBadge(f),
-        h("div", { class: "muted" }, `${f.sealed ? "Sealed (signed when it was flagged)" : "Not sealed yet"} - the CMS copies were last checked ${f.integrity_checked_at ? fmtTime(f.integrity_checked_at) : "never"}, the post's copy ${f.local_integrity_checked_at ? fmtTime(f.local_integrity_checked_at) : "never"}`),
-        f.integrity_detail && !["ok", "unchecked"].includes(f.integrity_status) ? h("div", { class: "err-line", style: "white-space:normal" }, f.integrity_detail) : null,
-        f.local_integrity_detail && !["ok", "unchecked"].includes(f.local_integrity_status) ? h("div", { class: "err-line", style: "white-space:normal" }, f.local_integrity_detail) : null),
-      h("div", { class: "shablock" }, h("h3", {}, "Chain of custody"), chainBox),
+      h(
+        "div",
+        { class: "shablock" },
+        h("h3", {}, "Protection"),
+        protBadge(f),
+        f.integrity_detail && !["ok", "unchecked"].includes(f.integrity_status)
+          ? h(
+              "div",
+              { class: "err-line", style: "white-space:normal" },
+              f.integrity_detail,
+            )
+          : null,
+        f.local_integrity_detail &&
+          !["ok", "unchecked"].includes(f.local_integrity_status)
+          ? h(
+              "div",
+              { class: "err-line", style: "white-space:normal" },
+              f.local_integrity_detail,
+            )
+          : null,
+      ),
+      h(
+        "div",
+        { class: "shablock" },
+        h("h3", {}, "Chain of custody"),
+        chainBox,
+      ),
       h("div", { class: "shablock" }, h("h3", {}, "History"), hist),
       h(
         "div",
         { class: "foot" },
-        f.local_sha256 ? btnI("shield", "Verify now", { class: "btn", onclick: () => { close(); verifyFlag(f); } }) : null,
-        canExtend(f) ? btnI("clock", "Ask for longer retention", { class: "btn primary", onclick: () => { close(); extendDialog(f); } }) : null,
+        f.local_sha256
+          ? btnI("shield", "Verify now", {
+              class: "btn",
+              onclick: () => {
+                close();
+                verifyFlag(f);
+              },
+            })
+          : null,
+        canExtend(f)
+          ? btnI("clock", "Ask for longer retention", {
+              class: "btn primary",
+              onclick: () => {
+                close();
+                extendDialog(f);
+              },
+            })
+          : null,
         h("button", { class: "btn", onclick: () => close() }, "Close"),
       ),
     );
-    const { close } = dialog({ title: `Retained recording #${f.id}`, body, wide: true });
+    const { close } = dialog({
+      title: `Retained recording #${f.id}`,
+      body,
+      wide: true,
+    });
   }
 
   // ---------- views ----------------------------------------------------------
@@ -2481,7 +2956,12 @@
       // a leftover "Acknowledged" filter that contradicts the section shown would hide every row: drop it
       {
         const f = S.f.alerts;
-        if (f && ((f.ack === "yes" && S.alertState === "unacked") || (f.ack === "no" && S.alertState === "acked"))) f.ack = "";
+        if (
+          f &&
+          ((f.ack === "yes" && S.alertState === "unacked") ||
+            (f.ack === "no" && S.alertState === "acked"))
+        )
+          f.ack = "";
       }
       const chips = subTabs(
         [
@@ -2639,7 +3119,12 @@
       if (!["active", "closed"].includes(S.incState)) S.incState = "active";
       {
         const f = S.f.incidents; // same for the Status filter
-        if (f && f.status && ((f.status === "closed") !== (S.incState === "closed"))) f.status = "";
+        if (
+          f &&
+          f.status &&
+          (f.status === "closed") !== (S.incState === "closed")
+        )
+          f.status = "";
       }
       const sumI = await api("/api/alerts/summary");
       const chips = subTabs(
@@ -2799,71 +3284,87 @@
         emptyPane:
           "Select a recording to watch it here. Mark the section that matters, then save it to your PC or flag it for retention.",
         list: (st) =>
-          h("div", {}, searchBar("footage", { trains, by: [["recorded", "Recorded"], ["delivered", "Delivered"]] }), capNote(rows), listWith("footage", rows, {
-            ...FOOT_CFG,
-            view: (r) =>
-              table(
-                ["#", "Camera / train", "Recorded", "Retention", ""],
-                r.map((f) =>
-                  h(
-                    "tr",
-                    {
-                      class: `click ${st.current === f.id ? "sel" : ""}`,
-                      "data-id": f.id,
-                      onclick: () => showFootage(st, f),
-                    },
+          h(
+            "div",
+            {},
+            searchBar("footage", {
+              trains,
+              by: [
+                ["recorded", "Recorded"],
+                ["delivered", "Delivered"],
+              ],
+            }),
+            capNote(rows),
+            listWith("footage", rows, {
+              ...FOOT_CFG,
+              view: (r) =>
+                table(
+                  ["#", "Camera / train", "Recorded", "Retention", ""],
+                  r.map((f) =>
                     h(
-                      "td",
-                      {},
+                      "tr",
+                      {
+                        class: `click ${st.current === f.id ? "sel" : ""}`,
+                        "data-id": f.id,
+                        onclick: () => showFootage(st, f),
+                      },
                       h(
-                        "div",
-                        { class: "thumb" },
-                        ic("film", 20),
-                        h("span", {}, f.duration_s ? fmtDur(f.duration_s) : ""),
+                        "td",
+                        {},
+                        h(
+                          "div",
+                          { class: "thumb" },
+                          ic("film", 20),
+                          h(
+                            "span",
+                            {},
+                            f.duration_s ? fmtDur(f.duration_s) : "",
+                          ),
+                        ),
+                        h("div", { class: "muted" }, `#${f.id}`),
+                        f.is_new
+                          ? h("span", { class: "badge new" }, "new")
+                          : null,
                       ),
-                      h("div", { class: "muted" }, `#${f.id}`),
-                      f.is_new
-                        ? h("span", { class: "badge new" }, "new")
-                        : null,
-                    ),
-                    h(
-                      "td",
-                      {},
-                      `${f.camera_name} / ${f.nvr_name}`,
-                      f.train_no
-                        ? h("div", { class: "muted" }, f.train_no)
-                        : null,
-                    ),
-                    h(
-                      "td",
-                      {},
-                      fmtShort(f.start_time || f.window_start),
                       h(
-                        "div",
-                        { class: "muted" },
-                        `${f.duration_s ? fmtDur(f.duration_s) : ""} - ${fmtSize(f.file_size_bytes)}`,
+                        "td",
+                        {},
+                        `${f.camera_name} / ${f.nvr_name}`,
+                        f.train_no
+                          ? h("div", { class: "muted" }, f.train_no)
+                          : null,
                       ),
-                    ),
-                    h(
-                      "td",
-                      {},
-                      f.active_flags > 0
-                        ? badge(`${f.active_flags} flagged`, "amber")
-                        : h("span", { class: "muted" }, "normal 30-day"),
-                    ),
-                    h(
-                      "td",
-                      {},
-                      h("button", { class: "btn sm primary" }, "Play"),
+                      h(
+                        "td",
+                        {},
+                        fmtShort(f.start_time || f.window_start),
+                        h(
+                          "div",
+                          { class: "muted" },
+                          `${f.duration_s ? fmtDur(f.duration_s) : ""} - ${fmtSize(f.file_size_bytes)}`,
+                        ),
+                      ),
+                      h(
+                        "td",
+                        {},
+                        f.active_flags > 0
+                          ? badge(`${f.active_flags} flagged`, "amber")
+                          : h("span", { class: "muted" }, "normal 30-day"),
+                      ),
+                      h(
+                        "td",
+                        {},
+                        h("button", { class: "btn sm primary" }, "Play"),
+                      ),
                     ),
                   ),
+                  {
+                    empty:
+                      "No footage matches. Raise or open an incident and request footage for it, or widen the search above.",
+                  },
                 ),
-                {
-                  empty:
-                    "No footage matches. Raise or open an incident and request footage for it, or widen the search above.",
-                },
-              ),
-          })),
+            }),
+          ),
       });
     },
 
@@ -2883,127 +3384,231 @@
         emptyPane:
           "Select a flagged recording to play it. You can watch the CMS copy and the local copy, and save either to your PC.",
         list: (st) =>
-          h("div", {}, searchBar("flags", { trains, by: [["recorded", "Recorded"], ["flagged", "Flagged"]] }), capNote(rows), listWith("flags", rows, {
-            ...FLAG_CFG,
-            view: (r) =>
-              table(
-                ["#", "Flagged", "Section", "Kept", "Copies", ""],
-                r.map((f) =>
-                  h(
-                    "tr",
-                    {
-                      class: `click ${st.current === f.id ? "sel" : ""}`,
-                      "data-id": f.id,
-                      onclick: () => showFlag(st, f),
-                    },
+          h(
+            "div",
+            {},
+            searchBar("flags", {
+              trains,
+              by: [
+                ["recorded", "Recorded"],
+                ["flagged", "Flagged"],
+              ],
+            }),
+            capNote(rows),
+            listWith("flags", rows, {
+              ...FLAG_CFG,
+              view: (r) =>
+                table(
+                  ["#", "Flagged", "Section", "Kept", "Copies", ""],
+                  r.map((f) =>
                     h(
-                      "td",
-                      {},
-                      f.id,
-                      f.incident_id
-                        ? h(
-                            "div",
-                            {},
-                            h(
-                              "a",
-                              {
-                                href: "#",
-                                onclick: (e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  openIncident(f.incident_id);
-                                },
-                              },
-                              `inc #${f.incident_id}`,
-                            ),
-                          )
-                        : null,
-                    ),
-                    h(
-                      "td",
-                      {},
-                      fmtShort(f.flagged_at),
-                      h("div", { class: "muted" }, f.flagged_by_username),
-                    ),
-                    h(
-                      "td",
-                      {},
-                      f.section_start_s != null
-                        ? `${fmtDur(f.section_start_s)} - ${fmtDur(f.section_end_s)}`
-                        : "whole file",
+                      "tr",
+                      {
+                        class: `click ${st.current === f.id ? "sel" : ""}`,
+                        "data-id": f.id,
+                        onclick: () => showFlag(st, f),
+                      },
                       h(
-                        "div",
-                        { class: "muted" },
-                        `${f.camera_name} / ${f.nvr_name}`,
+                        "td",
+                        {},
+                        f.id,
+                        f.incident_id
+                          ? h(
+                              "div",
+                              {},
+                              h(
+                                "a",
+                                {
+                                  href: "#",
+                                  onclick: (e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    openIncident(f.incident_id);
+                                  },
+                                },
+                                `inc #${f.incident_id}`,
+                              ),
+                            )
+                          : null,
                       ),
-                      h("div", { class: "muted" }, camOf(f)),
-                    ),
-                    h(
-                      "td",
-                      {},
-                      keptChip(f),
-                      f.retention === "permanent"
-                        ? null
-                        : h("div", { class: "muted" }, `until ${fmtDate(f.retain_to)}`),
-                      f.ext_status === "pending"
-                        ? h("div", {}, badge("extension pending", "amber"))
-                        : null,
-                    ),
-                    h("td", {}, copyBadges(f)),
-                    h(
-                      "td",
-                      {},
-                      h("button", { class: "btn sm primary" }, "Play"),
+                      h(
+                        "td",
+                        {},
+                        fmtShort(f.flagged_at),
+                        h("div", { class: "muted" }, f.flagged_by_username),
+                      ),
+                      h(
+                        "td",
+                        {},
+                        f.section_start_s != null
+                          ? `${fmtDur(f.section_start_s)} - ${fmtDur(f.section_end_s)}`
+                          : "whole file",
+                        h(
+                          "div",
+                          { class: "muted" },
+                          `${f.camera_name} / ${f.nvr_name}`,
+                        ),
+                        h("div", { class: "muted" }, camOf(f)),
+                      ),
+                      h(
+                        "td",
+                        {},
+                        keptChip(f),
+                        f.retention === "permanent"
+                          ? null
+                          : h(
+                              "div",
+                              { class: "muted" },
+                              `until ${fmtDate(f.retain_to)}`,
+                            ),
+                        f.ext_status === "pending"
+                          ? h("div", {}, badge("extension pending", "amber"))
+                          : null,
+                      ),
+                      h("td", {}, copyBadges(f)),
+                      h(
+                        "td",
+                        {},
+                        h("button", { class: "btn sm primary" }, "Play"),
+                      ),
                     ),
                   ),
+                  {
+                    empty:
+                      "Nothing matches. Flag delivered footage for retention (mark the section that matters), or widen the search above.",
+                  },
                 ),
-                {
-                  empty:
-                    "Nothing matches. Flag delivered footage for retention (mark the section that matters), or widen the search above.",
-                },
-              ),
-          })),
+            }),
+          ),
       });
     },
 
     // The long-term retention register: every recording kept beyond the 30-day policy, with the days left, the SHA-256 and the way to ask for longer.
     async retention() {
-      api("/api/notifications/read", { method: "POST", body: { entity: "evidence_flag" } })
+      api("/api/notifications/read", {
+        method: "POST",
+        body: { entity: "evidence_flag" },
+      })
         .then(() => setPill("flags-pill", 0))
         .catch(() => {}); // looking at the register = seen
       const [rows, trains] = await Promise.all([
-        api("/api/flags" + qs({ status: "active", sort: "expiry", limit: MAX_ROWS, ...srvParams("retention") })),
+        api(
+          "/api/flags" +
+            qs({
+              status: "active",
+              sort: "expiry",
+              limit: MAX_ROWS,
+              ...srvParams("retention"),
+            }),
+        ),
         trainChoices(),
       ]);
       const st = (S.f.retention = S.f.retention || {});
       const life = rows.filter((f) => f.retention === "permanent").length;
-      const soon7 = rows.filter((f) => f.retention === "timed" && f.days_left != null && f.days_left <= 7).length;
-      const soon30 = rows.filter((f) => f.retention === "timed" && f.days_left != null && f.days_left <= 30).length;
+      const soon7 = rows.filter(
+        (f) =>
+          f.retention === "timed" && f.days_left != null && f.days_left <= 7,
+      ).length;
+      const soon30 = rows.filter(
+        (f) =>
+          f.retention === "timed" && f.days_left != null && f.days_left <= 30,
+      ).length;
       const asked = rows.filter((f) => f.ext_status === "pending").length;
-      const mism = rows.filter((f) => f.checksum_check.state === "mismatch").length;
-      const protBad = rows.filter((f) => ["tampered", "missing", "seal_broken"].includes(f.integrity_status) || ["tampered", "missing", "seal_broken"].includes(f.local_integrity_status));
+      const mism = rows.filter(
+        (f) => f.checksum_check.state === "mismatch",
+      ).length;
+      const protBad = rows.filter(
+        (f) =>
+          ["tampered", "missing", "seal_broken"].includes(f.integrity_status) ||
+          ["tampered", "missing", "seal_broken"].includes(
+            f.local_integrity_status,
+          ),
+      );
       const protBanner = protBad.length
-        ? h("div", { class: "note", style: "border-color:var(--red);background:var(--red-soft);margin-bottom:12px" }, ic("shield", 14), " ", h("b", { style: "color:var(--red)" }, `${protBad.length} recording${protBad.length === 1 ? "" : "s"} failed the integrity check: `), `flag${protBad.length === 1 ? "" : "s"} ${protBad.map((f) => "#" + f.id).join(", ")}. The damaged file is kept as proof. Tell the CMS administrator.`)
+        ? h(
+            "div",
+            {
+              class: "note",
+              style:
+                "border-color:var(--red);background:var(--red-soft);margin-bottom:12px",
+            },
+            ic("shield", 14),
+            " ",
+            h(
+              "b",
+              { style: "color:var(--red)" },
+              `${protBad.length} recording${protBad.length === 1 ? "" : "s"} failed the integrity check: `,
+            ),
+            `flag${protBad.length === 1 ? "" : "s"} ${protBad.map((f) => "#" + f.id).join(", ")}. The damaged file is kept as proof. Tell the CMS administrator.`,
+          )
         : null;
       const pick = (patch) => {
         Object.assign(st, { soon: "", ext: "", ret: "", ...patch });
         refresh();
       };
       const tile = (text, n, cls, on, onclick, hint) =>
-        h("button", { class: `rtile ${cls} ${on ? "on" : ""}`, title: hint || "", onclick }, h("b", {}, String(n)), h("span", {}, text));
+        h(
+          "button",
+          {
+            class: `rtile ${cls} ${on ? "on" : ""}`,
+            title: hint || "",
+            onclick,
+          },
+          h("b", {}, String(n)),
+          h("span", {}, text),
+        );
       const tiles = h(
         "div",
         { class: "rtiles" },
-        tile("Held", rows.length, "", !st.soon && !st.ext && !st.ret, () => pick({}), "Everything kept beyond the 30-day policy"),
-        tile("Waiting for CMS", asked, asked ? "amber" : "", st.ext === "pending", () => pick({ ext: "pending" }), "You asked for a longer retention"),
-        tile("End within 7 days", soon7, soon7 ? "red" : "", st.soon === "7", () => pick({ soon: "7" }), "Ask for longer now or they are released"),
-        tile("End within 30 days", soon30, "", st.soon === "30", () => pick({ soon: "30" })),
-        tile("Kept for life", life, "indigo", st.ret === "permanent", () => pick({ ret: "permanent" })),
+        tile(
+          "Held",
+          rows.length,
+          "",
+          !st.soon && !st.ext && !st.ret,
+          () => pick({}),
+          "Everything kept beyond the 30-day policy",
+        ),
+        tile(
+          "Waiting for CMS",
+          asked,
+          asked ? "amber" : "",
+          st.ext === "pending",
+          () => pick({ ext: "pending" }),
+          "You asked for a longer retention",
+        ),
+        tile(
+          "End within 7 days",
+          soon7,
+          soon7 ? "red" : "",
+          st.soon === "7",
+          () => pick({ soon: "7" }),
+          "Ask for longer now or they are released",
+        ),
+        tile("End within 30 days", soon30, "", st.soon === "30", () =>
+          pick({ soon: "30" }),
+        ),
+        tile("Kept for life", life, "indigo", st.ret === "permanent", () =>
+          pick({ ret: "permanent" }),
+        ),
       );
       const daysCell = (f) => {
-        if (f.retention === "permanent") return h("div", { class: "dl indigo" }, h("b", {}, "For life"), h("small", {}, "no end date"));
-        const total = Math.max(1, new Date(f.retain_to) - new Date(f.retain_from));
-        const pct = Math.round(Math.min(1, Math.max(0, (Date.now() - new Date(f.retain_from)) / total)) * 100);
+        if (f.retention === "permanent")
+          return h(
+            "div",
+            { class: "dl indigo" },
+            h("b", {}, "For life"),
+            h("small", {}, "no end date"),
+          );
+        const total = Math.max(
+          1,
+          new Date(f.retain_to) - new Date(f.retain_from),
+        );
+        const pct = Math.round(
+          Math.min(
+            1,
+            Math.max(0, (Date.now() - new Date(f.retain_from)) / total),
+          ) * 100,
+        );
         const n = f.days_left;
         const cls = n <= 7 ? "red" : n <= 30 ? "amber" : "green";
         return h(
@@ -3011,7 +3616,11 @@
           { class: `dl ${cls}` },
           h("b", {}, n <= 0 ? "Ending" : String(n)),
           h("small", {}, n <= 0 ? "now" : n === 1 ? "day left" : "days left"),
-          h("progress", { max: 100, value: pct, title: `${pct}% of the retention period has passed` }),
+          h("progress", {
+            max: 100,
+            value: pct,
+            title: `${pct}% of the retention period has passed`,
+          }),
           h("small", {}, `until ${fmtDate(f.retain_to)}`),
         );
       };
@@ -3020,42 +3629,150 @@
         {},
         head(
           "Retention register",
-          btnI("shield", "Verify checksums", { class: "btn", onclick: () => verifyAll(rows), disabled: !rows.some((f) => f.local_sha256) }),
-          btnI("download", "Export CSV", { class: "btn", onclick: () => exportRetention(rows), disabled: !rows.length }),
+          btnI("shield", "Verify checksums", {
+            class: "btn",
+            onclick: () => verifyAll(rows),
+            disabled: !rows.some((f) => f.local_sha256),
+          }),
+          btnI("download", "Export CSV", {
+            class: "btn",
+            onclick: () => exportRetention(rows),
+            disabled: !rows.length,
+          }),
         ),
-        h("div", { class: "muted mb" }, `How it works: choose Extend on a recording - CMS decides (approves, changes the date, or rejects) and you are told here. You also get a reminder 30, 7 and 1 day before a retention ends.${mism ? ` ${mism} recording${mism === 1 ? " has" : "s have"} a checksum problem - press Verify checksums.` : ""}`),
+        mism
+          ? h(
+              "div",
+              { class: "muted mb" },
+              `${mism} recording${mism === 1 ? " has" : "s have"} a checksum problem - press Verify checksums.`,
+            )
+          : null,
         protBanner,
         tiles,
-        searchBar("retention", { trains, by: [["recorded", "Recorded"], ["flagged", "Flagged"]] }),
+        searchBar("retention", {
+          trains,
+          by: [
+            ["recorded", "Recorded"],
+            ["flagged", "Flagged"],
+          ],
+        }),
         capNote(rows),
         listWith("retention", rows, {
           filters: [
-            textFilter((f) => `${f.justification} ${f.camera_name} ${f.nvr_name} ${trainOf(f)} ${f.flagged_by_username} ${f.id} ${f.archive_sha256 || ""} ${f.local_sha256 || ""} ${f.footage_sha256 || ""}`, "Search train, camera, #, SHA-256..."),
-            selFilter("ret", "Kept", [["", "Any"], ["permanent", "For life"], ["timed", "Until a date"]], (f, v) => f.retention === v),
-            selFilter("soon", "Ends within", [["", "Any time"], ["7", "7 days"], ["30", "30 days"], ["90", "90 days"]], (f, v) => f.retention === "timed" && f.days_left != null && f.days_left <= Number(v)),
-            selFilter("stor", "Stored", [["", "Anywhere"], ["cms", "On CMS"], ["local", "Locally at the post"], ["both", "Both"]], (f, v) => f.storage === v),
-            selFilter("ext", "Longer retention", [["", "Any"], ["pending", "Waiting for CMS"], ["approved", "Extended"], ["rejected", "Rejected"], ["none", "Never asked"]], (f, v) => (v === "none" ? !f.ext_status : f.ext_status === v)),
+            textFilter(
+              (f) =>
+                `${f.justification} ${f.camera_name} ${f.nvr_name} ${trainOf(f)} ${f.flagged_by_username} ${f.id} ${integrity.text(f.integrity)}`,
+              "Search train, camera, #, integrity hash...",
+            ),
+            selFilter(
+              "ret",
+              "Kept",
+              [
+                ["", "Any"],
+                ["permanent", "For life"],
+                ["timed", "Until a date"],
+              ],
+              (f, v) => f.retention === v,
+            ),
+            selFilter(
+              "soon",
+              "Ends within",
+              [
+                ["", "Any time"],
+                ["7", "7 days"],
+                ["30", "30 days"],
+                ["90", "90 days"],
+              ],
+              (f, v) =>
+                f.retention === "timed" &&
+                f.days_left != null &&
+                f.days_left <= Number(v),
+            ),
+            selFilter(
+              "stor",
+              "Stored",
+              [
+                ["", "Anywhere"],
+                ["cms", "On CMS"],
+                ["local", "Locally at the post"],
+                ["both", "Both"],
+              ],
+              (f, v) => f.storage === v,
+            ),
+            selFilter(
+              "ext",
+              "Longer retention",
+              [
+                ["", "Any"],
+                ["pending", "Waiting for CMS"],
+                ["approved", "Extended"],
+                ["rejected", "Rejected"],
+                ["none", "Never asked"],
+              ],
+              (f, v) => (v === "none" ? !f.ext_status : f.ext_status === v),
+            ),
           ],
           sorts: [
-            ["expiry", "Ending soonest", (a, b) => (a.retention === "permanent") - (b.retention === "permanent") || new Date(a.retain_to) - new Date(b.retain_to)],
+            [
+              "expiry",
+              "Ending soonest",
+              (a, b) =>
+                (a.retention === "permanent") - (b.retention === "permanent") ||
+                new Date(a.retain_to) - new Date(b.retain_to),
+            ],
             ["new", "Newest flag first", byTime((f) => f.flagged_at)],
-            ["rec", "Recording date", byTime((f) => f.footage_start || f.window_start)],
+            [
+              "rec",
+              "Recording date",
+              byTime((f) => f.footage_start || f.window_start),
+            ],
           ],
           view: (r) =>
             table(
-              ["Flag", "Recording", "Days left", "SHA-256 and check", "Stored", "Why it is kept", "Extension", ""],
+              [
+                "Flag",
+                "Recording",
+                "Days left",
+                "Integrity hash and check",
+                "Stored",
+                "Why it is kept",
+                "Extension",
+                "",
+              ],
               r.map((f) =>
                 h(
                   "tr",
-                  { class: `click ${f.ext_status === "pending" ? "pend" : ""}`, onclick: () => retentionDialog(f) },
-                  h("td", {}, `#${f.id}`, f.incident_id ? h("div", { class: "muted" }, `inc #${f.incident_id}`) : null),
+                  {
+                    class: `click ${f.ext_status === "pending" ? "pend" : ""}`,
+                    onclick: () => retentionDialog(f),
+                  },
+                  h(
+                    "td",
+                    {},
+                    `#${f.id}`,
+                    f.incident_id
+                      ? h("div", { class: "muted" }, `inc #${f.incident_id}`)
+                      : null,
+                  ),
                   h(
                     "td",
                     {},
                     h("strong", {}, trainOf(f)),
-                    h("div", { class: "muted" }, `M-NVR ${pad2(f.unit_no)}${f.mnvr_uid ? ` (${f.mnvr_uid})` : ""} - C${pad2(f.camera_no)} ${f.camera_name || ""}`.trim()),
-                    h("div", { class: "muted" }, fmtShort(f.footage_start || f.window_start)),
-                    h("div", { class: "muted" }, `${f.section_start_s != null ? `${fmtDur(f.section_start_s)} - ${fmtDur(f.section_end_s)}` : "whole file"}, ${f.format}, ${fmtSize(f.archive_size_bytes || f.local_size_bytes || f.file_size_bytes || 0)}`),
+                    h(
+                      "div",
+                      { class: "muted" },
+                      `M-NVR ${pad2(f.unit_no)}${f.mnvr_uid ? ` (${f.mnvr_uid})` : ""} - C${pad2(f.camera_no)} ${f.camera_name || ""}`.trim(),
+                    ),
+                    h(
+                      "div",
+                      { class: "muted" },
+                      fmtShort(f.footage_start || f.window_start),
+                    ),
+                    h(
+                      "div",
+                      { class: "muted" },
+                      `${f.section_start_s != null ? `${fmtDur(f.section_start_s)} - ${fmtDur(f.section_end_s)}` : "whole file"}, ${f.format}, ${fmtSize(f.archive_size_bytes || f.local_size_bytes || f.file_size_bytes || 0)}`,
+                    ),
                   ),
                   h("td", {}, daysCell(f)),
                   h(
@@ -3063,30 +3780,66 @@
                     {},
                     checkChip(f),
                     protBadge(f),
-                    shaLine(f.checksum_check.whole ? "CMS" : "CMS section", f.archive_sha256),
-                    shaLine(f.checksum_check.whole ? "local" : "local section", f.local_sha256),
-                    !f.archive_sha256 && !f.local_sha256 ? h("span", { class: "muted" }, "not copied yet") : null,
+                    integrity.compact(f.integrity),
+                    !f.archive_sha256 && !f.local_sha256
+                      ? h("span", { class: "muted" }, "not copied yet")
+                      : null,
                   ),
                   h("td", {}, copyBadges(f)),
-                  h("td", { class: "clip" }, f.justification, h("div", { class: "muted" }, `${f.flagged_by_username}, ${fmtDate(f.flagged_at)}`)),
+                  h(
+                    "td",
+                    { class: "clip" },
+                    f.justification,
+                    h(
+                      "div",
+                      { class: "muted" },
+                      `${f.flagged_by_username}, ${fmtDate(f.flagged_at)}`,
+                    ),
+                  ),
                   h("td", {}, extStatus(f)),
                   h(
                     "td",
                     { class: "nowrap" },
                     canExtend(f)
-                      ? btnI("clock", "Extend", { class: "btn sm primary", onclick: (e) => { e.stopPropagation(); extendDialog(f); } })
+                      ? btnI("clock", "Extend", {
+                          class: "btn sm primary",
+                          onclick: (e) => {
+                            e.stopPropagation();
+                            extendDialog(f);
+                          },
+                        })
                       : f.retention === "permanent"
                         ? h("span", { class: "muted" }, "kept for life")
                         : null,
                     f.local_sha256
-                      ? h("button", { class: "btn sm", title: "Re-hash the copy saved at the post and compare it", onclick: (e) => { e.stopPropagation(); verifyFlag(f); } }, "Verify")
+                      ? h(
+                          "button",
+                          {
+                            class: "btn sm",
+                            title:
+                              "Re-hash the copy saved at the post and compare it",
+                            onclick: (e) => {
+                              e.stopPropagation();
+                              verifyFlag(f);
+                            },
+                          },
+                          "Verify",
+                        )
                       : null,
                   ),
                 ),
               ),
-              { empty: "Nothing is being kept beyond the 30-day policy.", cls: "reg" },
+              {
+                empty: "Nothing is being kept beyond the 30-day policy.",
+                cls: "reg",
+              },
             ),
-          empty: h("div", { class: "card empty" }, ic("clock", 24), h("div", {}, "No retained recordings match.")),
+          empty: h(
+            "div",
+            { class: "card empty" },
+            ic("clock", 24),
+            h("div", {}, "No retained recordings match."),
+          ),
         }),
       );
     },
@@ -3431,7 +4184,13 @@
             : `until ${fmtTime(f.retain_to)} `,
           keptChip(f),
           canExtend(f)
-            ? [" ", btnI("clock", "Ask for longer", { class: "btn sm", onclick: () => extendDialog(f) })]
+            ? [
+                " ",
+                btnI("clock", "Ask for longer", {
+                  class: "btn sm",
+                  onclick: () => extendDialog(f),
+                }),
+              ]
             : null,
           f.ext_status ? h("div", {}, extStatus(f)) : null,
         ),
@@ -3450,24 +4209,33 @@
         f.has_local
           ? [
               h("dt", {}, "Local copy"),
-              h("dd", {}, `saved ${fmtTime(f.local_saved_at)} - ${fmtSize(f.local_size_bytes)}`),
-            ]
-          : null,
-        f.footage_sha256 || f.archive_sha256 || f.local_sha256
-          ? [
-              h("dt", {}, "SHA-256"),
               h(
                 "dd",
                 {},
-                checkChip(f),
-                checkLines(f),
-                shaLine("Delivered recording", f.footage_sha256, true),
-                shaLine(f.section_start_s == null ? "CMS copy" : "CMS copy (section)", f.archive_sha256, true),
-                shaLine(f.section_start_s == null ? "Post copy" : "Post copy (section)", f.local_sha256, true),
-                f.local_sha256 ? btnI("shield", "Verify now", { class: "btn sm", onclick: () => verifyFlag(f) }) : null,
+                `saved ${fmtTime(f.local_saved_at)} - ${fmtSize(f.local_size_bytes)}`,
               ),
             ]
           : null,
+        [
+          h("dt", {}, "Video integrity"),
+          h(
+            "dd",
+            {},
+            integrity.full(f.integrity),
+            h(
+              "div",
+              { class: "mt" },
+              checkChip(f),
+              checkLines(f),
+              f.local_sha256
+                ? btnI("shield", "Verify now", {
+                    class: "btn sm",
+                    onclick: () => verifyFlag(f),
+                  })
+                : null,
+            ),
+          ),
+        ],
         f.release_note
           ? [h("dt", {}, "Released"), h("dd", {}, f.release_note)]
           : null,
@@ -4041,9 +4809,20 @@
     // one line each: identical events one after another become "title x16"; only notes keep their text (and then only the first line)
     const rows = [];
     for (const x of items) {
-      const title = x.tone === "note" ? x.title : shortReason(x.title) === x.title ? x.title : shortReason(x.title);
+      const title =
+        x.tone === "note"
+          ? x.title
+          : shortReason(x.title) === x.title
+            ? x.title
+            : shortReason(x.title);
       const last = rows[rows.length - 1];
-      if (last && last.title === title && last.tone === x.tone && x.tone !== "note") last.n += 1;
+      if (
+        last &&
+        last.title === title &&
+        last.tone === x.tone &&
+        x.tone !== "note"
+      )
+        last.n += 1;
       else rows.push({ ...x, title, n: 1 });
     }
     return h(
@@ -4054,8 +4833,14 @@
           "div",
           { class: `fe ${x.tone || ""}`, title: x.body || "" },
           h("b", {}, x.n > 1 ? `${x.title} x${x.n}` : x.title),
-          x.tone === "note" && x.body ? h("span", { class: "fb1" }, String(x.body).split("\n")[0]) : null,
-          h("span", { class: "fw1" }, `${fmtTime(x.at)}${x.who ? ` - ${x.who}` : ""}`),
+          x.tone === "note" && x.body
+            ? h("span", { class: "fb1" }, String(x.body).split("\n")[0])
+            : null,
+          h(
+            "span",
+            { class: "fw1" },
+            `${fmtTime(x.at)}${x.who ? ` - ${x.who}` : ""}`,
+          ),
         ),
       ),
     );
@@ -4355,12 +5140,30 @@
   }
 
   // ---------- where an incident stands + the action trail (the SAME story CMS sees) ----------
-  const WHO_TEXT = { cms: "CMS must act", post: "With the post", train: "Waiting for the train" };
+  const WHO_TEXT = {
+    cms: "CMS must act",
+    post: "With the post",
+    train: "Waiting for the train",
+  };
   const SIDE_TEXT = { cms: "CMS", post: "Post", system: "System" };
   const waitingBanner = (t, i) =>
     t.waiting_on
-      ? h("div", { class: `waiting ${t.waiting_on.who}` }, h("b", {}, WHO_TEXT[t.waiting_on.who]), h("span", {}, t.waiting_on.text))
-      : h("div", { class: "waiting done" }, h("b", {}, "Closed"), h("span", {}, `${fmtTime(i.closed_at)}${i.closing_note ? ` - ${i.closing_note}` : ""}`));
+      ? h(
+          "div",
+          { class: `waiting ${t.waiting_on.who}` },
+          h("b", {}, WHO_TEXT[t.waiting_on.who]),
+          h("span", {}, t.waiting_on.text),
+        )
+      : h(
+          "div",
+          { class: "waiting done" },
+          h("b", {}, "Closed"),
+          h(
+            "span",
+            {},
+            `${fmtTime(i.closed_at)}${i.closing_note ? ` - ${i.closing_note}` : ""}`,
+          ),
+        );
   const trackerEl = (stages) =>
     h(
       "div",
@@ -4380,10 +5183,25 @@
   /** One line for the list: what is happening right now. */
   const incProgress = (i) => {
     if (i.status === "closed") return badge("closed", "grey");
-    if (+i.requests_to_decide) return badge(`${i.requests_to_decide} footage request${+i.requests_to_decide === 1 ? "" : "s"} waiting for CMS`, "amber");
-    if (+i.open_requests) return badge(`${i.open_requests} request${+i.open_requests === 1 ? "" : "s"} in progress`, "teal");
-    if (+i.footage_files) return badge(`${i.footage_files} file${+i.footage_files === 1 ? "" : "s"} delivered`, "green");
-    return badge(i.status === "under_review" ? "under review" : "with the post", "blue");
+    if (+i.requests_to_decide)
+      return badge(
+        `${i.requests_to_decide} footage request${+i.requests_to_decide === 1 ? "" : "s"} waiting for CMS`,
+        "amber",
+      );
+    if (+i.open_requests)
+      return badge(
+        `${i.open_requests} request${+i.open_requests === 1 ? "" : "s"} in progress`,
+        "teal",
+      );
+    if (+i.footage_files)
+      return badge(
+        `${i.footage_files} file${+i.footage_files === 1 ? "" : "s"} delivered`,
+        "green",
+      );
+    return badge(
+      i.status === "under_review" ? "under review" : "with the post",
+      "blue",
+    );
   };
 
   async function openIncident(id) {
@@ -4570,22 +5388,49 @@
       const done = trail.footage.filter((f) => f.footage_id);
       const notDone = new Map();
       for (const f of trail.footage.filter((x) => !x.footage_id)) {
-        const k = f.status === "failed" || f.failure_reason ? shortReason(f.failure_reason) : label(f.status);
-        if (!notDone.has(k)) notDone.set(k, { failed: f.status === "failed", cams: [], raw: f.failure_reason });
-        notDone.get(k).cams.push(f.camera_name || `camera ${f.camera_no || ""}`);
+        const k =
+          f.status === "failed" || f.failure_reason
+            ? shortReason(f.failure_reason)
+            : label(f.status);
+        if (!notDone.has(k))
+          notDone.set(k, {
+            failed: f.status === "failed",
+            cams: [],
+            raw: f.failure_reason,
+          });
+        notDone
+          .get(k)
+          .cams.push(f.camera_name || `camera ${f.camera_no || ""}`);
       }
       return h(
         "div",
         { class: "card2 slim" },
-        h("h4", {}, `Footage: ${trail.summary.cameras_ready} of ${trail.summary.cameras_total} cameras ready`),
+        h(
+          "h4",
+          {},
+          `Footage: ${trail.summary.cameras_ready} of ${trail.summary.cameras_total} cameras ready`,
+        ),
         done.map((f) => {
           const full = footage.find((x) => x.id === f.footage_id);
           return h(
             "div",
             { class: "item line1" },
-            h("b", {}, `Camera ${f.camera_no || ""} ${f.camera_name || ""}`.replace(/\s+/g, " ").trim()),
+            h(
+              "b",
+              {},
+              `Camera ${f.camera_no || ""} ${f.camera_name || ""}`
+                .replace(/\s+/g, " ")
+                .trim(),
+            ),
             badge("delivered", "green"),
-            f.flag ? badge(f.flag.retention === "permanent" ? "kept for life" : `kept until ${fmtDate(f.flag.retain_to)}`, "indigo") : null,
+            f.flag
+              ? badge(
+                  f.flag.retention === "permanent"
+                    ? "kept for life"
+                    : `kept until ${fmtDate(f.flag.retain_to)}`,
+                  "indigo",
+                )
+              : null,
             h("span", { class: "muted" }, `${fmtSize(f.file_size_bytes)}`),
             h("span", { class: "spacer" }),
             full ? footageButtons(full, mine && !closed) : null,
@@ -4594,9 +5439,16 @@
         [...notDone.entries()].map(([reason, g]) =>
           h(
             "div",
-            { class: "item line1", title: `${g.cams.join(", ")}${g.raw ? `\n\n${g.raw}` : ""}` },
+            {
+              class: "item line1",
+              title: `${g.cams.join(", ")}${g.raw ? `\n\n${g.raw}` : ""}`,
+            },
             badge(g.failed ? "failed" : reason, g.failed ? "red" : "teal"),
-            h("span", { class: "err-line" }, `${g.cams.length} camera${g.cams.length === 1 ? "" : "s"}${g.failed ? ` - ${reason}` : ""}`),
+            h(
+              "span",
+              { class: "err-line" },
+              `${g.cams.length} camera${g.cams.length === 1 ? "" : "s"}${g.failed ? ` - ${reason}` : ""}`,
+            ),
           ),
         ),
       );
@@ -4618,11 +5470,19 @@
                   { class: "item line1", title: t.failure_reason || "" },
                   h("b", {}, `#${t.id} Train ${t.train_no}`),
                   reqBadge(t.status),
-                  h("span", { class: "err-line muted" }, `${t.cameras_fulfilled || 0} of ${t.cameras_total || 0} cameras - ${fmtShort(t.window_start)} to ${fmtShort(t.window_end)}`),
+                  h(
+                    "span",
+                    { class: "err-line muted" },
+                    `${t.cameras_fulfilled || 0} of ${t.cameras_total || 0} cameras - ${fmtShort(t.window_start)} to ${fmtShort(t.window_end)}`,
+                  ),
                 ),
               ),
             )
-          : emptyHint("film", "No footage requested yet.", 'Use "Request footage" and give the train number.'),
+          : emptyHint(
+              "film",
+              "No footage requested yet.",
+              'Use "Request footage" and give the train number.',
+            ),
         flags.length
           ? h(
               "div",
@@ -4632,9 +5492,18 @@
                 h(
                   "div",
                   { class: "item line1", title: f.justification || "" },
-                  f.retention === "permanent" ? badge("for life", "indigo") : badge("timed", "blue"),
-                  badge(ARCH_TEXT[f.archive_status] || f.archive_status, ARCH_CLS[f.archive_status]),
-                  h("span", { class: "err-line" }, `flag #${f.id} - footage #${f.footage_id}${f.section_start_s != null ? ` - ${fmtDur(f.section_start_s)} to ${fmtDur(f.section_end_s)}` : ""}`),
+                  f.retention === "permanent"
+                    ? badge("for life", "indigo")
+                    : badge("timed", "blue"),
+                  badge(
+                    ARCH_TEXT[f.archive_status] || f.archive_status,
+                    ARCH_CLS[f.archive_status],
+                  ),
+                  h(
+                    "span",
+                    { class: "err-line" },
+                    `flag #${f.id} - footage #${f.footage_id}${f.section_start_s != null ? ` - ${fmtDur(f.section_start_s)} to ${fmtDur(f.section_end_s)}` : ""}`,
+                  ),
                 ),
               ),
             )
@@ -4646,10 +5515,22 @@
       body: e.body,
       who: e.actor,
       at: e.at,
-      tone: e.tone === "bad" || e.tone === "warn" ? "warn" : e.tone === "note" ? "note" : "",
+      tone:
+        e.tone === "bad" || e.tone === "warn"
+          ? "warn"
+          : e.tone === "note"
+            ? "note"
+            : "",
       side: e.side,
     }));
-    const STEP_KEYS = ["ack", "incident", "requested", "delivered", "evidence", "closed"];
+    const STEP_KEYS = [
+      "ack",
+      "incident",
+      "requested",
+      "delivered",
+      "evidence",
+      "closed",
+    ];
     const steps = trail.stages
       .filter((x) => STEP_KEYS.includes(x.key))
       .map((x) => [x.label, x.state === "done" ? x.at || true : null]);
@@ -5281,7 +6162,11 @@
       "select",
       { name: "storage" },
       h("option", { value: "cms" }, "On CMS - kept beyond the 30-day limit"),
-      h("option", { value: "local" }, "Locally at this post (RPF) - a copy saved here"),
+      h(
+        "option",
+        { value: "local" },
+        "Locally at this post (RPF) - a copy saved here",
+      ),
       h("option", { value: "both" }, "Both - CMS and a local copy"),
     );
     // The timeline: for life, a number of days from today, or until a date.
@@ -5290,22 +6175,42 @@
       { name: "mode" },
       h("option", { value: "days" }, "For a number of days"),
       h("option", { value: "date" }, "Until a date"),
-      h("option", { value: "permanent" }, "For life - keep permanently (until an admin releases it)"),
+      h(
+        "option",
+        { value: "permanent" },
+        "For life - keep permanently (until an admin releases it)",
+      ),
     );
     const days = h("input", { type: "number", min: 1, step: 1, value: dflt });
     const dateIn = h("input", { type: "date" });
-    const daysWrap = h("div", {}, h("label", {}, "Keep for how many days (from today)"), days);
-    const dateWrap = h("div", { class: "hidden" }, h("label", {}, "Keep until (this day included)"), dateIn);
+    const daysWrap = h(
+      "div",
+      {},
+      h("label", {}, "Keep for how many days (from today)"),
+      days,
+    );
+    const dateWrap = h(
+      "div",
+      { class: "hidden" },
+      h("label", {}, "Keep until (this day included)"),
+      dateIn,
+    );
     const preview = h("div", { class: "note" });
     const why = h("textarea", { name: "justification", maxlength: 2000 });
     const err = h("div", { class: "err" });
-    const save = h("button", { class: "btn primary", type: "submit" }, "Flag for retention");
+    const save = h(
+      "button",
+      { class: "btn primary", type: "submit" },
+      "Flag for retention",
+    );
     const cancel = h("button", { class: "btn", type: "button" }, "Cancel");
     const endOfDay = (v) => new Date(`${v}T23:59:59`);
     const endDate = () => {
       if (mode.value === "days") {
         const n = Number(days.value);
-        return Number.isInteger(n) && n >= 1 ? new Date(Date.now() + n * 86400000) : null;
+        return Number.isInteger(n) && n >= 1
+          ? new Date(Date.now() + n * 86400000)
+          : null;
       }
       return dateIn.value ? endOfDay(dateIn.value) : null;
     };
@@ -5360,8 +6265,14 @@
         if (mode.value === "permanent") body.retention = "permanent";
         else {
           const end = endDate();
-          if (!end) throw new Error(mode.value === "days" ? "enter a whole number of days (1 or more)" : "choose the date to keep it until");
-          if (end <= new Date()) throw new Error("that date has already passed");
+          if (!end)
+            throw new Error(
+              mode.value === "days"
+                ? "enter a whole number of days (1 or more)"
+                : "choose the date to keep it until",
+            );
+          if (end <= new Date())
+            throw new Error("that date has already passed");
           body.retention = "timed";
           if (mode.value === "days") body.retain_days = Number(days.value);
           else body.retain_to = end.toISOString();
@@ -5370,14 +6281,20 @@
           body.start_s = secn.start;
           body.end_s = secn.end;
         }
-        const res = await api(`/api/footage/${f.id}/flag`, { method: "POST", body });
+        const res = await api(`/api/footage/${f.id}/flag`, {
+          method: "POST",
+          body,
+        });
         const where = {
           cms: "CMS is archiving the clip",
           local: "saved locally at this post",
           both: "CMS is archiving it and a local copy is saved",
         }[storage.value];
-        toast(`${body.retention === "permanent" ? "Flagged for life" : "Flagged for retention"} - ${where}`);
-        if (res.local_error) toast(`The local copy could not be saved: ${res.local_error}`);
+        toast(
+          `${body.retention === "permanent" ? "Flagged for life" : "Flagged for retention"} - ${where}`,
+        );
+        if (res.local_error)
+          toast(`The local copy could not be saved: ${res.local_error}`);
         else if (res.local_note) toast(`Flagged. Note: ${res.local_note}`);
         close();
         if (onDone) onDone();

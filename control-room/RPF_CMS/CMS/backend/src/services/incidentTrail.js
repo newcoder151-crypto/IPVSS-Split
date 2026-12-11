@@ -1,4 +1,5 @@
 'use strict';
+const sealService = require('./sealService');
 /**
  * The complete story of ONE incident, built from the shared database - so the CMS console and the post's dashboard
  * always show exactly the same thing (this file is identical in both servers).
@@ -9,7 +10,7 @@
  *               footage delivered -> evidence retained -> closed.  state: done | active | pending | na
  *   waiting_on  who has to act next ("cms" | "post" | "train" | null) and what for, in words
  *   summary     counts for list views (requests, cameras ready, files, flags, last activity)
- *   footage     every delivered recording of the incident (with SHA-256, who viewed it, whether it is retained)
+ *   footage     every delivered recording of the incident (with its M-NVR integrity seals, who viewed it, whether it is retained)
  *   events      the action trail, oldest first: who did what, when, on which side (cms | post | system)
  *
  * Scope 'post' only ever shows the incident's own post (never another post an alert was also sent to).
@@ -54,7 +55,7 @@ function auditText(a) {
     case 'footage.download': case 'footage.download.served': return ['Footage downloaded', d.request_id ? `request #${d.request_id}` : null, '', 'download'];
     case 'footage.download.section': return ['Footage section downloaded', null, '', 'download'];
     case 'footage.flag': return null; // shown from the evidence flag row
-    case 'evidence.archive': return ['Evidence copy archived at the data centre', d.sha256 ? `SHA-256 ${String(d.sha256).slice(0, 16)}...` : null, 'done', 'shield'];
+    case 'evidence.archive': return ['Evidence copy archived at the data centre', d.sha256 ? 'Copy checked against the delivered recording' : null, 'done', 'shield'];
     case 'evidence.archive_failed': return ['Evidence archive failed', d.error, 'bad', 'alert'];
     case 'evidence.retry_archive': return ['Evidence archive retried', null, '', 'upload'];
     case 'evidence.local_save': return ['Evidence copy saved at the post', null, '', 'hard'];
@@ -128,13 +129,15 @@ async function build(pool, inc, { scope = 'cms' } = {}) {
        FROM video_request r JOIN camera c ON c.id = r.camera_id LEFT JOIN delivered_footage f ON f.video_request_id = r.id
       WHERE r.post_id = $3 AND (r.incident_id = $1 OR r.train_request_id = ANY($2)) ORDER BY r.id`, [inc.id, trIds, inc.post_id]);
   const fIds = vrs.filter((v) => v.footage_id).map((v) => v.footage_id);
+  const integ = await sealService.load(pool, fIds); // the M-NVR's video integrity seals of every delivered recording
+  const integText = (i) => (!i || i.state === 'unknown' ? '' : i.state === 'bad' ? ' - INTEGRITY CHECK FAILED' : i.hash ? ` - integrity ${i.hash.slice(0, 12)}...${i.state === 'partial' ? ' (partly sealed)' : ''}` : ' - not sealed by the M-NVR');
   const flags = await q(
     `SELECT e.id, e.footage_id, e.retention, e.retain_to, e.status, e.archive_status, e.archived_at, e.flagged_at, e.justification, e.section_start_s, e.section_end_s, e.ext_status, u.username AS flagged_by
        FROM evidence_flag e JOIN users u ON u.id = e.flagged_by JOIN delivered_footage f ON f.id = e.footage_id JOIN video_request r ON r.id = f.video_request_id
       WHERE r.post_id = $2 AND (e.incident_id = $1 OR e.footage_id = ANY($3)) ORDER BY e.id`, [inc.id, inc.post_id, fIds]);
   const flagIds = flags.map((f) => f.id);
   for (const v of vrs) {
-    if (v.footage_id) add({ at: v.delivered_at, kind: 'footage', icon: 'film', tone: 'done', title: `Footage delivered: camera ${v.camera_no || ''} ${v.camera_name || ''}`.replace(/\s+/g, ' ').trim(), body: `${v.format}, ${Math.max(1, Math.round(v.file_size_bytes / 1024))} KB${v.duration_s ? `, ${Math.round(v.duration_s)} s` : ''} - SHA-256 ${String(v.sha256).slice(0, 12)}...`, side: 'system', ref: { entity: 'delivered_footage', id: v.footage_id } });
+    if (v.footage_id) add({ at: v.delivered_at, kind: 'footage', icon: 'film', tone: 'done', title: `Footage delivered: camera ${v.camera_no || ''} ${v.camera_name || ''}`.replace(/\s+/g, ' ').trim(), body: `${v.format}, ${Math.max(1, Math.round(v.file_size_bytes / 1024))} KB${v.duration_s ? `, ${Math.round(v.duration_s)} s` : ''}${integText(integ.get(Number(v.footage_id)))}`, side: 'system', ref: { entity: 'delivered_footage', id: v.footage_id } });
     else if (v.status === 'failed') add({ at: v.fulfilled_at || new Date(), kind: 'footage', icon: 'alert', tone: 'bad', title: `Footage could not be fetched: ${v.camera_name}`, body: v.failure_reason, side: 'system' });
   }
   for (const f of flags) {
@@ -179,7 +182,7 @@ async function build(pool, inc, { scope = 'cms' } = {}) {
   const flagByFootage = new Map(flags.filter((f) => f.status === 'active').map((f) => [f.footage_id, f]));
   const footage = vrs.map((v) => ({
     request_id: v.id, train_request_id: v.train_request_id, status: v.status, camera_name: v.camera_name, camera_no: v.camera_no, unit_no: v.unit_no, train_no: v.train_no,
-    footage_id: v.footage_id, delivered_at: v.delivered_at, start_time: v.start_time, end_time: v.end_time, duration_s: v.duration_s, format: v.format, file_size_bytes: v.file_size_bytes, sha256: v.sha256, failure_reason: v.failure_reason,
+    footage_id: v.footage_id, delivered_at: v.delivered_at, start_time: v.start_time, end_time: v.end_time, duration_s: v.duration_s, format: v.format, file_size_bytes: v.file_size_bytes, integrity: v.footage_id ? integ.get(Number(v.footage_id)) || null : null, failure_reason: v.failure_reason,
     views: v.footage_id && views.get(v.footage_id) ? { count: views.get(v.footage_id).n, last: views.get(v.footage_id).last, by: [...views.get(v.footage_id).by] } : null,
     flag: v.footage_id && flagByFootage.get(v.footage_id) ? { id: flagByFootage.get(v.footage_id).id, retention: flagByFootage.get(v.footage_id).retention, retain_to: flagByFootage.get(v.footage_id).retain_to } : null,
   }));

@@ -8,6 +8,7 @@ const { parseId, parseLimit, parseTs, requireText, rangeSql, likeSql, trainSql, 
 const { badRequest, notFound, conflict, forbidden, wrap } = require('../errors');
 const protection = require('../services/evidenceProtection');
 const checksumCheck = require('../services/checksumCheck');
+const seals = require('../services/sealService');
 const { auditText } = require('../services/incidentTrail');
 const { localAbs, exists, sha256File, replaceLocal } = require('../services/localEvidence');
 const { resolveFootageFile } = require('../services/storage');
@@ -57,11 +58,11 @@ router.get('/', wrap(async (req, res) => {
   trainSql(where, params, q.train_no, TRAIN_COL);
   mnvrSql(where, params, q.mnvr, MNVR);
   rangeSql(where, params, q.from, q.to, q.date_by === 'flagged' ? 'e.flagged_at' : 'COALESCE(f.start_time, r.window_start)');
-  likeSql(where, params, q.q, ['e.id', 'e.justification', 'e.archive_sha256', 'e.local_sha256', 'f.sha256', 'c.name', 'n.name', 'n.mnvr_uid', TRAIN_COL]);
+  likeSql(where, params, q.q, ['e.id', 'e.justification', "(SELECT string_agg(sg.seal->>'sha256', ' ') FROM footage_segments(f.id) fs JOIN video_segment sg ON sg.id = fs.segment_id)", 'c.name', 'n.name', 'n.mnvr_uid', TRAIN_COL]);
   const ORDER = { new: 'e.id DESC', old: 'e.id ASC', expiry: 'e.retain_to ASC NULLS LAST, e.id DESC' };
   const limit = parseLimit(q.limit);
   const { rows } = await pool.query(`${FLAG_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${ORDER[q.sort] || ORDER.new} LIMIT ${limit}`, params);
-  res.json(rows.map((r) => ({ ...r, checksum_check: checksumCheck(r) })));
+  res.json((await seals.attachTo(pool, rows, 'footage_id')).map((r) => ({ ...r, checksum_check: checksumCheck(r) })));
 }));
 
 const MAX_DAYS = () => config.maxRetentionDays;
@@ -100,6 +101,11 @@ router.post('/:id/verify', wrap(async (req, res) => {
   if (!f.local_path) throw conflict('this flag has no copy saved at the post');
   // the integrity audit does the work: seal, then the post's copy against the sealed checksum; with repair=true a damaged copy is rebuilt from the CMS copy
   const r = await protection.auditLocal(id, { user: req.user, reason: 'manual', heal: !!(req.body && req.body.repair) });
+  // the video integrity hashes: the M-NVR's seals of the segments this recording was built from, checked again now
+  try {
+    const i = (await seals.load(pool, [f.footage_id])).get(Number(f.footage_id));
+    if (i && i.state !== 'unknown') r.checks.push({ ok: i.state === 'bad' ? false : i.state === 'verified' ? true : null, text: i.text });
+  } catch (_) { /* seals are an extra check: never stop the copy check */ }
   const ok = r.checks.every((c) => c.ok !== false);
   await audit(null, { user: req.user, action: 'evidence.verify', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id, details: { ok, result: ok ? (r.repaired ? 'repaired' : 'passed') : 'FAILED', text: r.checks.map((c) => c.text).join('; '), status: r.status } });
   res.json({ ok, repaired: !!r.repaired, status: r.status, checks: r.checks });

@@ -205,6 +205,8 @@ async function verify(user, id) {
     const same = f.local_sha256 === f.archive_sha256 || (f.copy_kind === 'whole' && f.local_sha256 === f.footage_sha256);
     checks.push({ ok: same, text: same ? "The post's copy is identical" : "The post's copy DIFFERS - the post can repair it with Verify" });
   }
+  // the video integrity hashes: every segment this recording was built from is checked against what the M-NVR sealed
+  try { for (const l of await require('./sealService').recheck(pool, f.footage_id)) checks.push(l); } catch (e) { checks.push({ ok: null, text: `The M-NVR integrity seals could not be checked: ${e.message}` }); }
   const ok = r.status === 'ok' || r.status === 'repaired' ? checks.every((c) => c.ok !== false) : false;
   await audit(null, { user, action: 'evidence.verify', entity: 'evidence_flag', entityId: id, zoneId: f.zone_id, details: { ok, result: ok ? (r.status === 'repaired' ? 'repaired' : 'passed') : 'FAILED', text: checks.map((c) => c.text).join('; '), status: r.status } });
   return { ok, status: r.status, repaired: r.repaired.length > 0, checks, recorded: f.archive_sha256 };

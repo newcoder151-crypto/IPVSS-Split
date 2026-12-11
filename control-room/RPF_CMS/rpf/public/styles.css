@@ -2792,3 +2792,9 @@ table.reg .shaline { margin: 3px 0; }
 
 /* evidence protection: failed events stand out in the chain of custody */
 .tev.bad .tb > b { color: var(--red); }
+
+/* video integrity (the M-NVR's seal hashes shown in place of checksums) */
+.integ { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.integ details { width: 100%; }
+.integ summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.integ details .shaline { margin-left: 8px; }

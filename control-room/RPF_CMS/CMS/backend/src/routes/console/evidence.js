@@ -12,6 +12,7 @@ const { parseId, parseLimit, parseOffset, requireText, where, rangeFilter, train
 const { badRequest, notFound, unauthorized, forbidden, conflict, wrap } = require('../../errors');
 const fs = require('fs');
 
+const seals = require('../../services/sealService');
 const router = express.Router();
 const media = express.Router(); // mounted WITHOUT bearer auth: link-token authenticated
 const cluster = require('../../services/cluster');
@@ -72,7 +73,7 @@ router.get('/footage', wrap(async (req, res) => {
   rangeFilter(w, q.from, q.to, q.date_by === 'delivered' ? 'f.delivered_at' : 'COALESCE(f.start_time, r.window_start)');
   if (q.flagged === 'yes') w.raw(`EXISTS (SELECT 1 FROM evidence_flag e WHERE e.footage_id = f.id AND e.status = 'active')`);
   if (q.flagged === 'no') w.raw(`NOT EXISTS (SELECT 1 FROM evidence_flag e WHERE e.footage_id = f.id AND e.status = 'active')`);
-  searchFilter(w, q.q, ['f.id', 'f.video_request_id', 'f.sha256', 'f.file_name', 'c.name', 'n.name', 'n.mnvr_uid', TRAIN_COL, 'p.name']);
+  searchFilter(w, q.q, ['f.id', 'f.video_request_id', "(SELECT string_agg(sg.seal->>'sha256', ' ') FROM footage_segments(f.id) fs JOIN video_segment sg ON sg.id = fs.segment_id)", 'f.file_name', 'c.name', 'n.name', 'n.mnvr_uid', TRAIN_COL, 'p.name']);
   const order = q.sort === 'old' ? 'COALESCE(f.start_time, r.window_start) ASC, f.id ASC' : 'COALESCE(f.start_time, r.window_start) DESC, f.id DESC';
   const limit = parseLimit(q.limit, 50, q.export ? 5000 : 200); const offset = parseOffset(q.offset);
   const [rows, total, trains, mnvrs] = await Promise.all([
@@ -80,7 +81,7 @@ router.get('/footage', wrap(async (req, res) => {
     pool.query(`SELECT COUNT(*) AS n ${FOOTAGE_FROM} ${w.sql()}`, w.params),
     q.export ? [] : trainChoices(req.user, q.zone_id, FOOTAGE_FROM),
     q.export ? [] : mnvrChoices(req.user, q.zone_id, FOOTAGE_FROM)]);
-  res.json({ rows: rows.rows, total: total.rows[0].n, trains, mnvrs });
+  res.json({ rows: await seals.attachTo(pool, rows.rows, 'id'), total: total.rows[0].n, trains, mnvrs });
 }));
 
 async function loadFootage(user, id) {
@@ -122,7 +123,7 @@ router.get('/evidence', wrap(async (req, res) => {
   trainFilter(w, q.train_no, TRAIN_COL);
   mnvrFilter(w, q.mnvr, MNVR);
   rangeFilter(w, q.from, q.to, q.date_by === 'flagged' ? 'e.flagged_at' : 'COALESCE(f.start_time, r.window_start)');
-  searchFilter(w, q.q, ['e.id', 'e.justification', 'e.archive_sha256', 'e.local_sha256', 'f.sha256', 'c.name', 'n.name', 'n.mnvr_uid', TRAIN_COL, 'p.name']);
+  searchFilter(w, q.q, ['e.id', 'e.justification', "(SELECT string_agg(sg.seal->>'sha256', ' ') FROM footage_segments(f.id) fs JOIN video_segment sg ON sg.id = fs.segment_id)", 'c.name', 'n.name', 'n.mnvr_uid', TRAIN_COL, 'p.name']);
   const ORDER = { new: 'e.id DESC', old: 'e.id ASC', expiry: 'e.retain_to ASC NULLS LAST, e.id DESC', recorded: 'COALESCE(f.start_time, r.window_start) DESC, e.id DESC' };
   const limit = parseLimit(q.limit, 50, q.export ? 5000 : 200); const offset = parseOffset(q.offset);
   const [rows, total, trains, mnvrs] = await Promise.all([
@@ -138,7 +139,7 @@ router.get('/evidence', wrap(async (req, res) => {
             COUNT(*) FILTER (WHERE e.retention = 'timed' AND e.retain_to <= now() + interval '30 days')::int AS ending30,
             COUNT(*) FILTER (WHERE e.ext_status = 'pending')::int AS pending
        ${EVID_FROM} ${sw.sql()}`, sw.params)).rows[0];
-  res.json({ rows: rows.rows.map((r) => ({ ...r, checksum_check: ev.checksumCheck(r) })), total: total.rows[0].n, archive_bytes: total.rows[0].bytes, trains, mnvrs, stats });
+  res.json({ rows: (await seals.attachTo(pool, rows.rows, 'footage_id')).map((r) => ({ ...r, checksum_check: ev.checksumCheck(r) })), total: total.rows[0].n, archive_bytes: total.rows[0].bytes, trains, mnvrs, stats });
 }));
 
 /** Evidence protection overview: how many flags are intact / repaired / tampered / missing, the chain of custody, the last audit. */
@@ -156,7 +157,8 @@ router.get('/evidence/:id', wrap(async (req, res) => {
   const { rows: log } = await pool.query(`SELECT a.occurred_at, a.action, a.details, u.username AS actor FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
      WHERE (a.entity = 'evidence_flag' AND a.entity_id = $1) OR (a.entity = 'delivered_footage' AND a.entity_id = $2) ORDER BY a.id`, [f.id, f.footage_id]);
   const chain = await protection.history(f.id);
-  res.json({ flag: { ...f, checksum_check: ev.checksumCheck(f) }, custody: log, chain });
+  const [withSeals] = await seals.attachTo(pool, [f], 'footage_id');
+  res.json({ flag: { ...withSeals, checksum_check: ev.checksumCheck(f) }, custody: log, chain });
 }));
 router.post('/evidence/:id/link', wrap(async (req, res) => {
   const f = await loadFlag(req.user, parseId(req.params.id));

@@ -375,8 +375,8 @@ async function deliver(r, cov, partial) {
     if (!cur || !OPEN.includes(cur.status)) return; // cancelled / delivered meanwhile
     const { rows } = await client.query(
       `INSERT INTO delivered_footage (video_request_id, storage_path, format, sha256, file_size_bytes, start_time, end_time, duration_s, segment_count,
-                                      train_request_id, train_no, nvr_id, unit_no, camera_id, camera_no, file_name)
-       VALUES ($1,$2,'MP4',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+                                      train_request_id, train_no, nvr_id, unit_no, camera_id, camera_no, file_name, segment_ids)
+       VALUES ($1,$2,'MP4',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
       [
         r.id,
         rel,
@@ -393,6 +393,7 @@ async function deliver(r, cov, partial) {
         r.camera_id,
         r.camera_no || null,
         fileName,
+        cov.segments.map((x) => x.id), // the segments this recording was built from: their M-NVR seals are its video integrity hashes
       ],
     );
     const gapNote =

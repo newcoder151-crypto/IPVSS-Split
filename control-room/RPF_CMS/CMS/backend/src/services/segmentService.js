@@ -44,7 +44,7 @@ function withLock(key, fn) {
 }
 
 /** Catalogue entry for a segment the NVR is about to upload. Idempotent on (camera, start). */
-async function registerSegment(nvr, b) {
+async function registerSegmentRow(nvr, b) {
   const cameraId = Number(b.camera_id);
   const start = new Date(b.start_time);
   const end = new Date(b.end_time);
@@ -125,7 +125,7 @@ async function registerSegment(nvr, b) {
         if (s.upload_status === "failed" || s.sha256 !== b.sha256) {
           // re-upload from scratch
           await client.query(
-            `UPDATE video_segment SET upload_status='pending', size_bytes=$2, sha256=$3, end_time=$4 WHERE id=$1`,
+            `UPDATE video_segment SET upload_status='pending', size_bytes=$2, sha256=$3, end_time=$4, seal=NULL, seal_status=NULL, seal_chain=NULL, seal_checked_at=NULL WHERE id=$1`,
             [s.id, size, b.sha256, end],
           );
           await client.query(
@@ -204,6 +204,24 @@ async function registerSegment(nvr, b) {
     if (e.code === "23505") return file();
     throw e;
   }
+}
+
+/**
+ * Announce a segment. The M-NVR's integrity seal for it (b.seal) is verified and filed on every announcement - first send, resend, or a
+ * segment the CMS already holds - so a segment that was sent before it was sealed gets its seal as soon as the bridge sends it again.
+ */
+async function registerSegment(nvr, b) {
+  const r = await registerSegmentRow(nvr, b);
+  let seal_status = null;
+  if (b && b.seal) {
+    try { seal_status = await require("./sealService").attach(pool, r.id, b.seal); }
+    catch (e) { console.error(`segment #${r.id}: could not file the integrity seal: ${e.message}`); }
+  }
+  if (seal_status == null) {
+    const { rows } = await pool.query(`SELECT seal_status FROM video_segment WHERE id = $1`, [r.id]);
+    seal_status = rows[0] ? rows[0].seal_status : null;
+  }
+  return { ...r, seal_status };
 }
 
 async function loadOwned(nvr, id) {
